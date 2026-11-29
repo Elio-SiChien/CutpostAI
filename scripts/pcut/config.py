@@ -75,6 +75,20 @@ def llm():
     return key, base, model
 
 
+# 转写（CutPost 改动 2026-11-29）：可插拔。auto = 填了语音 API Key 就用 API，没填用本机 faster-whisper；api / local 强制。
+ASR = (get("PCUT_ASR", "auto") or "auto").strip().lower()
+
+
+def asr_api():
+    """语音转写 API：任何兼容 OpenAI /audio/transcriptions 的服务（默认 Groq whisper-large-v3，也可换 OpenAI 等）。"""
+    key = get("PCUT_ASR_API_KEY") or get("GROQ_API_KEY")
+    if key and (not key.isascii() or " " in key):     # 占位字没换掉，当作没填
+        key = None
+    base = get("PCUT_ASR_BASE_URL") or "https://api.groq.com/openai/v1"
+    model = get("PCUT_ASR_MODEL") or "whisper-large-v3"
+    return key, base, model
+
+
 WHISPER_MODEL = get("PCUT_WHISPER_MODEL", "mobiuslabsgmbh/faster-whisper-large-v3-turbo")
 WHISPER_DEVICE = get("PCUT_WHISPER_DEVICE", "auto")     # auto | cpu | cuda
 

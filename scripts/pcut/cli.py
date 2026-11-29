@@ -144,7 +144,7 @@ def cmd_transcribe(a) -> None:
     from . import diarize, transcribe
     ep = Path(a.episode); r, w = req_of(ep), W(ep)
     print("② 解码核实时长…"); print("  ", transcribe.decode(r["source"], w))
-    print("② 词级转写（1 小时录音在 CPU 上约 50–60 分钟，有 NVIDIA 显卡会快很多）…")
+    print("② 转写（语音 API 1 小时录音约 1–3 分钟；本机 CPU 约 50–60 分钟，有 NVIDIA 显卡快很多）…")
     sents = transcribe.words(w, transcribe.whisper_prompt(r))
     if diarize.available():
         print("② 区分说话人…")

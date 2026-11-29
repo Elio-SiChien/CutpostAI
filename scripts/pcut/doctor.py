@@ -17,8 +17,18 @@ def main() -> int:
 
     check("Python ≥ 3.10", sys.version_info >= (3, 10), "装 Python 3.10–3.12：https://www.python.org/downloads/")
     check("ffmpeg", bool(config.ffmpeg()), "运行 winget install Gyan.FFmpeg，或设置 PCUT_FFMPEG=ffmpeg.exe 路径")
+    akey, abase, amodel = config.asr_api()
+    use_api = config.ASR == "api" or (config.ASR == "auto" and bool(akey))
+    if config.ASR == "api":
+        check(f"语音 API Key（{amodel} @ {abase}）", bool(akey), "在 .env 填 CUTPOST_ASR_API_KEY=你的Key（见 README“转写用哪个”）")
+    elif use_api:
+        rows.append(("✅", f"转写：语音 API（{amodel} @ {abase}）；API 出错时自动退回本机 faster-whisper", ""))
+    else:
+        rows.append(("ℹ️", "转写：本机 faster-whisper（没填语音 API Key）。想更快：.env 填 CUTPOST_ASR_API_KEY，见 README", ""))
     for mod, pip in (("faster_whisper", "faster-whisper"), ("soundfile", "soundfile"), ("numpy", "numpy")):
-        check(f"Python 包 {pip}", importlib.util.find_spec(mod) is not None, "重新双击 安装.bat（或运行 .venv/Scripts/pip install " + pip + "）")
+        check(f"Python 包 {pip}", importlib.util.find_spec(mod) is not None,
+              "重新双击 安装.bat（或运行 .venv/Scripts/pip install " + pip + "）",
+              required=not (mod == "faster_whisper" and use_api))
     key, base, model = config.llm()
     check(f"大模型 Key（{model} @ {base}）", bool(key), "把仓库根目录的 .env.example 复制成 .env，填 CUTPOST_LLM_API_KEY=你的Key（或设置 CUTPOST_ENV_FILE 指向已有的 .env）")
     has_funasr = importlib.util.find_spec("funasr") is not None
