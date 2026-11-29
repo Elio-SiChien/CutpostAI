@@ -93,6 +93,9 @@ def ask(q: str, last=None, required=True) -> str:
             return a
 
 
+NO_INTRO = ("n", "no", "none", "无", "不加")
+
+
 def cmd_new(a) -> None:
     ep, src = Path(a.episode), Path(a.audio)
     if not src.exists():
@@ -102,7 +105,7 @@ def cmd_new(a) -> None:
     given = all(v is not None for v in (a.intro, a.target, a.rules))
     if given:          # scripted use: all three must be given explicitly — never borrowed from last time
         intro, target, rules = a.intro, a.target, a.rules
-        if intro.strip().lower() in ("n", "no", "none", "无", "不加"):
+        if intro.strip().lower() in NO_INTRO:
             intro = ""
         show, hosts, guest, enroll = a.show or "", a.hosts or "", a.guest or "", a.enroll or ""
     else:
@@ -385,8 +388,11 @@ def main(argv=None) -> None:
     sub.add_parser("doctor")
     a = p.parse_args(argv)
     for f in ("episode", "audio", "intro", "glossary", "intro_dir"):    # child scripts run in other folders
-        if getattr(a, f, None):
-            setattr(a, f, str(Path(getattr(a, f)).resolve()))
+        v = getattr(a, f, None)
+        if f == "intro" and v and v.strip().lower() in NO_INTRO:     # “--intro n” 是“不加片头”，不是文件名
+            continue
+        if v:
+            setattr(a, f, str(Path(v).resolve()))
     {"new": cmd_new, "run": cmd_run, "transcribe": cmd_transcribe, "propose": cmd_propose, "review": cmd_review,
      "assemble": cmd_assemble, "verify": cmd_verify, "article": cmd_article, "status": cmd_status,
      "doctor": cmd_doctor}[a.cmd](a)
