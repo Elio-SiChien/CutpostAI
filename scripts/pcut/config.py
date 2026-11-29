@@ -68,6 +68,8 @@ def ffprobe() -> str | None:
 # LLM: any OpenAI-compatible endpoint. Default DeepSeek (cheap; a 1-hour episode costs well under 1 RMB).
 def llm():
     key = get("PCUT_LLM_API_KEY") or get("DEEPSEEK_API_KEY")
+    if key and (not key.isascii() or " " in key):     # .env.example 里的占位字没换掉，当作没填
+        key = None
     base = get("PCUT_LLM_BASE_URL") or get("DEEPSEEK_BASE_URL") or "https://api.deepseek.com"
     model = get("PCUT_LLM_MODEL") or get("DEEPSEEK_MODEL") or "deepseek-chat"
     return key, base, model

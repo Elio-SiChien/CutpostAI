@@ -80,5 +80,12 @@ class Draft(unittest.TestCase):
         self.assertIn(".env", str(e.exception))
 
 
+class Config(unittest.TestCase):
+    def test_placeholder_key_counts_as_missing(self):
+        from pcut import config
+        with mock.patch.object(config, "get", side_effect=lambda n, d=None: "在这里填你的Key" if "KEY" in n else d):
+            self.assertIsNone(config.llm()[0])
+
+
 if __name__ == "__main__":
     unittest.main()
