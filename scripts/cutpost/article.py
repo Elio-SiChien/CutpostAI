@@ -61,8 +61,8 @@ def notice(text):
 
 
 def load(episode_path, draft_path):
-    ep = json.load(open(episode_path, encoding='utf-8'))
-    dr = json.load(open(draft_path, encoding='utf-8'))
+    ep = json.load(open(episode_path, encoding='utf-8-sig'))
+    dr = json.load(open(draft_path, encoding='utf-8-sig'))
     miss = [k for k in HUMAN_FIELDS if k not in ep]
     if miss:
         sys.exit(f'episode.json 缺少（需要人来填）: {miss}')

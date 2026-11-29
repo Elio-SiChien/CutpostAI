@@ -15,7 +15,7 @@ BUILTIN = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.a
 
 def load_config():
     try:
-        return json.load(open(CONFIG, encoding='utf-8'))
+        return json.load(open(CONFIG, encoding='utf-8-sig'))
     except FileNotFoundError:
         return {'shows': {}}
 
@@ -59,7 +59,7 @@ def resolve(show, base_dir='.'):
 
 
 def load(show_dir):
-    s = json.load(open(os.path.join(show_dir, 'show.json'), encoding='utf-8'))
+    s = json.load(open(os.path.join(show_dir, 'show.json'), encoding='utf-8-sig'))
     s.setdefault('title_format', '{show}EP{ep}：{series}——{topic}')
     s.setdefault('heading_format', '{series}——{topic}')
     s.setdefault('series', {})

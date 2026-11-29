@@ -64,7 +64,8 @@ class Draft(unittest.TestCase):
         ep = {"show": str(ROOT / "shows" / "demo"), "ep": 1, "series": "", "hosts": "主持人A",
               "guests": [{"name": "嘉宾C", "photo": "", "fields": [{"label": "方向", "value": "示例"}]}],
               "audio": "", "end_card": ""}
-        (self.tmp / "episode.json").write_text(json.dumps(ep, ensure_ascii=False), encoding="utf-8")
+        # 用带 BOM 的 UTF-8 写：Windows 记事本 / PowerShell 存的文件常带 BOM
+        (self.tmp / "episode.json").write_text(json.dumps(ep, ensure_ascii=False), encoding="utf-8-sig")
         with mock.patch.object(draft, "ask_json", return_value=json.loads(json.dumps(FAKE))):
             draft.run(str(self.tmp))
         self.assertTrue((self.tmp / "article_draft.json").exists())

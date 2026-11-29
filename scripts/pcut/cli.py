@@ -38,7 +38,7 @@ def W(ep: Path) -> Path:
 
 
 def rj(p: Path):
-    return json.loads(p.read_text(encoding="utf-8"))
+    return json.loads(p.read_text(encoding="utf-8-sig"))
 
 
 def wj(p: Path, obj) -> None:

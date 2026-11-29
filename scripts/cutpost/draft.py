@@ -36,7 +36,7 @@ def find_transcript(folder, given=None):
         return read_text_transcript(given), given
     sj = os.path.join(folder, 'work', 'verify', 'sentences.json')
     if os.path.isfile(sj):
-        sents = json.load(open(sj, encoding='utf-8'))
+        sents = json.load(open(sj, encoding='utf-8-sig'))
         paras, cur = [], None
         for s in sents:
             spk = s.get('spk', '')
@@ -78,7 +78,7 @@ def episode_info(folder):
     p = os.path.join(folder, 'episode.json')
     if not os.path.isfile(p):
         return None
-    return json.load(open(p, encoding='utf-8'))
+    return json.load(open(p, encoding='utf-8-sig'))
 
 
 # ---------- 调大模型 ----------
