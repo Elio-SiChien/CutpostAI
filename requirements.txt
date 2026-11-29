@@ -1,0 +1,6 @@
+# CutPost 剪辑需要的 Python 包（安装.bat 会自动装；出推文只要 Python 本身，不需要这些）
+faster-whisper>=1.0
+soundfile>=0.12
+numpy>=1.24
+
+# 说话人区分（可选，约 2 GB；安装时选“装”才装）：见 requirements-speakers.txt

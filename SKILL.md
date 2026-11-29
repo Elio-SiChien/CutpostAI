@@ -28,15 +28,22 @@ description: CutPost AI——AI 剪播客 + 自动出公众号推文。用户说
 
 问完后写 `<本期文件夹>/episode.json`，格式照 `<SKILL_DIR>/schemas/episode.example.json`。照片、编尾卡片写相对本期文件夹的路径。
 
-## 2. 剪辑与审核改版
-开发中，暂时还不能自动剪。直接告诉用户这一点，不要临时自己拼剪辑脚本。
+## 2. 剪辑（需要先装好：用户双击过 `安装.bat`；不确定就跑 `cutpost doctor`）
+这里的 `cutpost` 指 `<SKILL_DIR>/cutpost.bat`（Windows）。
+1. 向用户问清：录音文件、本期文件夹、片头（或不加）、目标分钟、剪辑原则、节目名、主持人、嘉宾。**每期都问，不套用上期。**
+2. 运行 `cutpost cut "<录音>" "<本期文件夹>" --intro <片头路径或 n> --target <分钟> --rules "<原则>" --show <节目> --hosts <主持人> --guest <嘉宾>`。
+   转写很慢（1 小时录音 CPU 约 50–60 分钟），告诉用户在跑，不要反复重启。
+3. 跑到审核页会自动打开浏览器：**让用户自己审**（AI 建议和人工剪法只重合约 77%）。不要替用户加 `--yes`。
+4. 用户审完，流程自动出片、复核、写推文。把 `<本期文件夹>/成品/` 里的成品 mp3、核查报告、删减清单路径告诉用户。
+5. 删错了：`cutpost review` 重新勾 → `cutpost assemble` → `cutpost verify` → `cutpost draft`。
 
 ## 3. 生成公众号推文
-1. 找到本期文字稿（用户提供，或剪辑步骤产出的带时间戳文字稿）。没有就问用户要。
-2. 读 `<SKILL_DIR>/prompts/article_draft.md`，按要求写 `<本期文件夹>/article_draft.json`。
-3. 运行 `cutpost article "<本期文件夹>"`。报错就按报错改 JSON 再跑。
+1. 有文字稿就能做（剪辑产出的，或用户给的 txt/md）。
+2. 运行 `cutpost draft "<本期文件夹>"`（文字稿不在默认位置就加 `--transcript <文件>`）。它调大模型写 `article_draft.json` 和 `推文草稿.md`，金句自动核对原文。
+   没有 Key 或没联网时，退回旧办法：读 `<SKILL_DIR>/prompts/article_draft.md`，由你按要求写 `article_draft.json`。
+3. 需要 `episode.json`（第 1 节问用户后写）。有了就运行 `cutpost article "<本期文件夹>"`；报错就按报错改 JSON 再跑。
 4. 告诉用户（只说这些，不要贴命令）：
-   - 打开 `<本期文件夹>/article.html`，点「复制正文」，到公众号编辑器里粘贴
+   - 打开 `article.html`，点「复制正文」，到公众号编辑器里粘贴
    - 页面顶部的标题单独复制到标题栏
    - 两行红字处：插入本期音频、插入编尾卡片，然后删掉红字
 
@@ -52,7 +59,7 @@ description: CutPost AI——AI 剪播客 + 自动出公众号推文。用户说
 它把整个 skill 复制到 `~/.claude/skills/cutpost`（Claude Code）和 `~/.agents/skills/cutpost`（Codex）。已登记的节目保存在 `~/.cutpost/`，更新不会丢。
 
 ## 规则
-- 不安装任何新软件或依赖。脚本只用 Python 标准库；缺东西就告诉用户。
-- 不打印 `.env` 里的密钥。
+- 不替用户安装软件。剪辑缺依赖时，让用户双击 `安装.bat`；推文部分只用 Python 标准库。
+- 不打印、不读出 `.env` 里的密钥；不把 Key 写进任何其他文件。
 - 用户的修改意见默认只改本期；用户明确说“以后都这样”，才改节目配置。
 - 不要把嘉宾的真实信息（姓名、照片、联系方式、经历）写进 skill 文件夹里；每期的文件放在用户自己的本期文件夹。

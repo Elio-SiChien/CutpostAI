@@ -1,5 +1,35 @@
+# 密钥：绝不提交
 .env
+.env.*
+!.env.example
+
+# Python
 __pycache__/
 *.pyc
+.venv/
+
+# 音频、视频：录音和成品都不进仓库（嘉宾隐私 + 体积）
+*.mp3
+*.m4a
+*.wav
+*.aac
+*.flac
+*.ogg
+*.opus
+*.wma
+*.mp4
+*.mov
+
+# 每期的产出（工作目录、成品、文字稿）放在仓库外；万一放进来也不提交
+work/
+成品/
+*_cutpost/
+本期要求.json
+本期要求.md
+删减建议.md
+文字稿.md
+推文草稿.md
+article.html
+article_body.html
 examples/**/article.html
 examples/**/article_body.html

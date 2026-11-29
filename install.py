@@ -8,7 +8,7 @@
 import os, shutil
 
 SRC = os.path.dirname(os.path.abspath(__file__))
-SKIP = shutil.ignore_patterns('.git', '__pycache__', '*.pyc', 'article.html', 'article_body.html', '.env')
+SKIP = shutil.ignore_patterns('.git', '__pycache__', '*.pyc', 'article.html', 'article_body.html', '.env', '.venv', '*.mp3', '*.m4a', '*.wav')
 home = os.path.expanduser('~')
 for d in ['.claude', '.agents']:
     dst = os.path.join(home, d, 'skills', 'cutpost')
