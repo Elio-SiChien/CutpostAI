@@ -38,6 +38,8 @@ def W(ep: Path) -> Path:
 
 
 def rj(p: Path):
+    if not p.exists():   # CutPost：缺前一步的产物时给中文提示，不甩 Traceback
+        raise SystemExit(f"缺少 {p}：前一步还没跑完。运行 cutpost status \"{p.parent.parent if p.parent.name in ('work', 'verify') else p.parent}\" 看做到哪一步。")
     return json.loads(p.read_text(encoding="utf-8-sig"))
 
 
