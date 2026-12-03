@@ -79,6 +79,22 @@ def run(cmd: list, cwd=None) -> str:
     return r.stdout + r.stderr
 
 
+def loudnorm_two_pass(src: Path, out: Path, I: float = -16, TP: float = -1.5, LRA: float = 11) -> None:
+    """两遍 loudnorm：先测实际响度，再按测量值调整（单遍动态模式在短音频上常差 1 LU 以上）。CutPost 改动 2026-12-03。"""
+    r = subprocess.run([config.ffmpeg(), "-hide_banner", "-i", str(src), "-af",
+                        f"loudnorm=I={I}:TP={TP}:LRA={LRA}:print_format=json", "-f", "null", "-"],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    m = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", r.stderr)
+    if not m:
+        af = f"loudnorm=I={I}:TP={TP}:LRA={LRA}"
+    else:
+        j = json.loads(m.group(0))
+        af = (f"loudnorm=I={I}:TP={TP}:LRA={LRA}:measured_I={j['input_i']}:measured_TP={j['input_tp']}"
+              f":measured_LRA={j['input_lra']}:measured_thresh={j['input_thresh']}:offset={j['target_offset']}:linear=true")
+    run([config.ffmpeg(), "-y", "-v", "error", "-i", src, "-af", af + ",aresample=44100", "-ac", "2",
+         "-c:a", "libmp3lame", "-b:a", "192k", out])
+
+
 def probe_sec(path: Path) -> float:
     out = subprocess.run([config.ffprobe(), "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
                           str(path)], capture_output=True, text=True).stdout.strip()
@@ -235,15 +251,19 @@ def cmd_assemble(a) -> None:
         trimmed = cut
     out = ep / "成品" / f"{ep.name}.mp3"; out.parent.mkdir(exist_ok=True)
     ln = "loudnorm=I=-16:TP=-1.5:LRA=11"
+    pre = w / "pre_master.wav"
     if r.get("intro"):
-        print("④ 加片头 + 响度标准化（-16 LUFS）…")
+        print("④ 加片头 …")
         fc = (f"[0:a]aresample=44100,aformat=channel_layouts=stereo,{ln}[i];anullsrc=r=44100:cl=stereo,atrim=0:0.5[g];"
               f"[1:a]aresample=44100,aformat=channel_layouts=stereo,{ln}[m];[i][g][m]concat=n=3:v=0:a=1[a]")
         run([config.ffmpeg(), "-y", "-v", "error", "-i", r["intro"], "-i", trimmed, "-filter_complex", fc,
-             "-map", "[a]", "-c:a", "libmp3lame", "-b:a", "192k", out])
+             "-map", "[a]", "-c:a", "pcm_s16le", pre])
     else:
-        run([config.ffmpeg(), "-y", "-v", "error", "-i", trimmed, "-af", f"aresample=44100,{ln}",
-             "-ac", "2", "-c:a", "libmp3lame", "-b:a", "192k", out])
+        run([config.ffmpeg(), "-y", "-v", "error", "-i", trimmed, "-af", "aresample=44100", "-ac", "2",
+             "-c:a", "pcm_s16le", pre])
+    print("④ 响度标准化（-16 LUFS，两遍：先测再调）…")
+    loudnorm_two_pass(pre, out)
+    pre.unlink(missing_ok=True)
     rep = {"intro_sec": round(intro_seconds(r), 2), "cut_sec": round(probe_sec(cut), 2),
            "final_sec": round(probe_sec(out), 2), "deleted_segments": len(dels)}
     rep["final_min"] = round(rep["final_sec"] / 60, 2)

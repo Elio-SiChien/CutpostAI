@@ -51,6 +51,11 @@ class Draft(unittest.TestCase):
         self.assertEqual([c["time"] for c in d["chapters"]], ["00:00", "1:05"])
         self.assertEqual(len(d["sections"]), 1)
 
+    def test_paragraphs_as_string_are_split(self):
+        d = {"topic": "主题", "sections": [{"heading": "1. 甲", "paragraphs": "第一段\n第二段"}], "intro": "导语"}
+        out, _ = draft.check(d, "第一段第二段", [])
+        self.assertEqual(out["sections"][0]["paragraphs"], ["第一段", "第二段"])
+
     def test_existing_chapters_win(self):
         (self.tmp / "成品").mkdir()
         (self.tmp / "成品" / "章节.md").write_text("# 章节\n\n- `00:00` **开场白**：概括\n- `12:34` **第二章**：概括\n",

@@ -9,8 +9,6 @@ from __future__ import annotations
 
 import os
 
-import numpy as np
-
 from . import config
 
 
@@ -24,6 +22,7 @@ def available() -> bool:
 
 def label(wav_path, sents: list[dict], hosts: list[str], guest: str, enroll: dict[str, list[str]]) -> dict:
     """Adds s['spk'] to every sentence in place. Returns a small report."""
+    import numpy as np      # 只有本机说话人区分才用；放在函数里，没装 numpy 也能 import 本模块
     import soundfile as sf
     from funasr import AutoModel
     wav, sr = sf.read(str(wav_path), dtype="float32")

@@ -26,8 +26,12 @@ def _load_env_files() -> dict:
         if f.exists():
             for line in f.read_text(encoding="utf-8").splitlines():
                 k, sep, v = line.strip().partition("=")
-                if sep and not k.startswith("#"):
-                    vals[k.strip()] = v.strip().strip('"').strip("'")
+                k, v = k.strip(), v.strip().strip('"').strip("'")
+                if not sep or k.startswith("#") or not v:
+                    continue
+                if k.endswith("_KEY") and (not v.isascii() or " " in v):
+                    continue     # .env.example 里的占位字（“在这里填你的Key”）不能盖住别处填好的真 Key
+                vals[k] = v
     return vals
 
 
@@ -79,7 +83,7 @@ DASHSCOPE_BASE = (get("CUTPOST_DASHSCOPE_BASE_URL") or "https://dashscope.aliyun
 DASHSCOPE_ASR_MODEL = get("CUTPOST_DASHSCOPE_ASR_MODEL") or "paraformer-v2"
 
 
-# LLM: any OpenAI-compatible endpoint. 填了 CUTPOST_LLM_API_KEY（如 DeepSeek）就用它；没填但有百炼 Key 就用通义千问。
+# LLM: any OpenAI-compatible endpoint. 填了 CUTPOST_LLM_API_KEY（如 DeepSeek）就用它；没填但有百炼 Key 就用通义千问（qwen-max）。
 def llm():
     key = _real(get("PCUT_LLM_API_KEY") or get("DEEPSEEK_API_KEY"))
     if key:
@@ -89,7 +93,8 @@ def llm():
     dk = dashscope_key()
     if dk:
         base = get("PCUT_LLM_BASE_URL") or DASHSCOPE_BASE.replace("/api/v1", "/compatible-mode/v1")
-        return dk, base, get("PCUT_LLM_MODEL") or "qwen-plus"
+        # qwen-max：2026-12-03 实测 qwen-plus 写推文会编没说过的内容，qwen-max 老实得多；一期多花几毛钱
+        return dk, base, get("PCUT_LLM_MODEL") or "qwen-max"
     return None, get("PCUT_LLM_BASE_URL") or "https://api.deepseek.com", get("PCUT_LLM_MODEL") or "deepseek-chat"
 
 

@@ -226,7 +226,9 @@ def _run_dashscope(work: Path, n_speakers: int):
     res = (out.get("results") or [{}])[0]
     if res.get("subtask_status") not in (None, "SUCCEEDED") or not res.get("transcription_url"):
         raise RuntimeError(f"阿里云百炼识别失败：{res.get('message') or res.get('code') or res}")
-    data = json.loads(_ds_req("GET", res["transcription_url"], raw=True, timeout=300).decode("utf-8"))
+    raw = _ds_req("GET", res["transcription_url"], raw=True, timeout=300)
+    (work / "asr_raw_dashscope.json").write_bytes(raw)        # 原始结果留一份，查问题用
+    data = json.loads(raw.decode("utf-8"))
     mp3.unlink(missing_ok=True)
     words, sents = [], []
     for s in (data.get("transcripts") or [{}])[0].get("sentences") or []:
@@ -245,40 +247,44 @@ def _run_dashscope(work: Path, n_speakers: int):
 
 def name_speakers(sents: list[dict], hosts: list[str], guest: str, enroll: dict | None = None) -> dict:
     """把百炼的说话人编号换成名字（就地写 s['spk']）。
-    认声音短语优先；否则说得最多的是嘉宾，其余按出场顺序对应主持人（和本机 CAM++ 聚类同一规则）。"""
-    ids = [s.get("sid") for s in sents]
-    if all(i is None for i in ids):
+    1) 认声音短语（用户填的“每个人自我介绍里的一句原话”）；2) 没填就自动找“我是/我叫 + 名字”的自我介绍；
+    3) 还对不上的：说得最多的是嘉宾，其余按出场顺序对应主持人（和本机 CAM++ 聚类同一规则）。"""
+    if all(s.get("sid") is None for s in sents):
         return {"mode": "none"}
     dur, first = {}, {}
     for i, s in enumerate(sents):
         k = s.get("sid")
         dur[k] = dur.get(k, 0.0) + s["end"] - s["start"]; first.setdefault(k, i)
-    host_names = [h.partition("=")[0] for h in hosts]
-    name_of, mode = {}, "cluster"
-    if enroll:
-        mode = "enroll"
-        for name, phrases in enroll.items():
-            votes = {}
-            for s in sents:
-                if any(p and p in s["text"] for p in phrases):
-                    votes[s.get("sid")] = votes.get(s.get("sid"), 0) + 1
-            if votes:
-                k = max(votes, key=votes.get)
-                name_of.setdefault(k, name)
+    host_names = [h.partition("=")[0].strip() for h in hosts if h.strip()]
+    aliases = {h.partition("=")[0].strip(): [h.partition("=")[0].strip()] + [x for x in h.partition("=")[2].split("|") if x]
+               for h in hosts if h.strip()}
+    if guest:
+        aliases[guest] = [guest]
+    given = bool(enroll)
+    phrases = enroll or {n: [p + a for a in al for p in ("我是", "我叫", "老朋友")] for n, al in aliases.items()}
+    name_of, how = {}, {}
+    for name, ps in phrases.items():
+        votes = {}
+        for s in sents:
+            if any(p and p in s["text"] for p in ps):
+                votes[s.get("sid")] = votes.get(s.get("sid"), 0) + 1
+        for k in sorted(votes, key=lambda k: -votes[k]):
+            if k not in name_of:
+                name_of[k] = name; how[name] = "认声音短语" if given else "自我介绍"
+                break
     rest = [k for k in sorted(dur, key=lambda k: -dur[k]) if k not in name_of]
     if guest and guest not in name_of.values() and rest:
-        name_of[rest.pop(0)] = guest
+        name_of[rest.pop(0)] = guest; how[guest] = "说得最多"
     left = [h for h in host_names if h not in name_of.values()]
     for k, h in zip(sorted(rest, key=lambda k: first[k]), left):
-        name_of[k] = h + ("" if mode == "enroll" else "（按出场顺序推断）")
+        name_of[k] = h + "（按出场顺序推断）"; how[h] = "出场顺序"
     for s in sents:
         k = s.pop("sid", None)
         s["spk"] = name_of.get(k, f"说话人{k}")
     minutes = {}
     for s in sents:
         minutes[s["spk"]] = minutes.get(s["spk"], 0) + (s["end"] - s["start"]) / 60
-    return {"mode": "百炼说话人区分（" + ("认声音短语" if mode == "enroll" else "说得最多的是嘉宾") + "）",
-            "minutes": {k: round(v, 1) for k, v in minutes.items()}}
+    return {"mode": "百炼说话人区分", "依据": how, "minutes": {k: round(v, 1) for k, v in minutes.items()}}
 
 
 NO_KEY = ("还没填语音转写的 Key。CutPost 用大厂语音 API 转写，用前要先填 Key：\n"

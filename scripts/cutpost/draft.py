@@ -125,6 +125,12 @@ def build_prompt(transcript, chapters, ep):
             'sections（[{heading,paragraphs}]）、note，另外加：\n'
             '- titles：3 个公众号标题候选（每个 30 字以内）\n'
             '- quotes：5 句金句 [{"text": "嘉宾原话，必须一字不差摘自文字稿", "time": "mm:ss"}]，只摘嘉宾的话\n'
+            '## 最重要的规则：不许编\n'
+            'topic、intro、sections、titles 里的每一个事实、经历、例子、数字、专业名词，都必须在下面的文字稿里找得到。'
+            '文字稿没说过的（比如嘉宾具体做过什么项目、用过什么技术、服务多少客户），一个字都不要写，也不要“合理推断”或润色出新内容。'
+            '也不要替嘉宾解释原因、补充背景知识或行业常识（比如“这是因为……”“这体现了……”）。'
+            '文字稿短，推文就写短；宁可少写一段，也不要扩写。写完逐句自查一遍，删掉找不到出处的句子。'
+            '推文是给读者看的：不要写“文字稿中未提及……”“他没有说……”这类说明，没说的直接不写。\n'
             + who + ch + '\n\n## 文字稿\n' + transcript)
 
 
@@ -138,6 +144,9 @@ def check(d, transcript, chapters):
     if chapters:
         d['chapters'] = chapters
     d['chapters'] = [c for c in d['chapters'] if TIME_RE.match(str(c.get('time', ''))) and c.get('title')]
+    for sec in d['sections']:          # 有的模型把段落返回成一整段字符串，统一成列表
+        if isinstance(sec.get('paragraphs'), str):
+            sec['paragraphs'] = [p for p in sec['paragraphs'].split('\n') if p.strip()]
     d['sections'] = [s for s in d['sections'] if s.get('heading') and s.get('paragraphs')]
     full = _norm(transcript)
     good, dropped = [], []
@@ -171,7 +180,7 @@ def run(folder, transcript=None, chapters=None, render=True):
     ep = episode_info(folder)
     print(f'读文字稿：{src}（{len(text)} 字）' + (f'；现成章节 {len(chs)} 个' if chs else ''))
     print('大模型写推文草稿（1 小时节目约 1 分钟）…', flush=True)
-    d, dropped = check(ask_json(build_prompt(text, chs, ep)), text, chs)
+    d, dropped = check(ask_json(build_prompt(text, chs, ep), temperature=0.2), text, chs)
     out_json = os.path.join(folder, 'article_draft.json')
     json.dump(d, open(out_json, 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
     out_dir = os.path.join(folder, '成品') if os.path.isdir(os.path.join(folder, '成品')) else folder

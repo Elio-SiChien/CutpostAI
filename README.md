@@ -44,7 +44,7 @@
 | 兼容 OpenAI 的语音 API | `.env` 填 `CUTPOST_ASR_API_KEY`，写 `CUTPOST_ASR=openai` | 1–3 分钟 | Groq（默认 whisper-large-v3）、OpenAI（`https://api.openai.com/v1` + `whisper-1`）等，需能返回 `verbose_json` 时间戳。国内一般连不上。不区分说话人。 |
 | 本机转写 | 安装时选“装本机转写”，`.env` 写 `CUTPOST_ASR=local` | CPU 50–60 分钟 | faster-whisper，录音不出电脑；要多装约 2 GB。 |
 
-大模型默认也走百炼（通义千问 qwen-plus）。想换 DeepSeek 等，在 `.env` 填 `CUTPOST_LLM_API_KEY`（见 `.env.example`）。
+大模型默认也走百炼（通义千问 qwen-max）。想换 DeepSeek 等，在 `.env` 填 `CUTPOST_LLM_API_KEY`（见 `.env.example`）。
 
 ## 二、剪一期（一条命令）
 
