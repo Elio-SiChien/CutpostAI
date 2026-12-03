@@ -324,7 +324,7 @@ def backend() -> str:
     if b == "openai" and not config.asr_api()[0]:
         raise SystemExit("CUTPOST_ASR=openai 但没填 CUTPOST_ASR_API_KEY（见 README“转写用哪个”）。")
     if b == "local" and not config.local_whisper_installed():
-        raise SystemExit("CUTPOST_ASR=local 但没装本机转写：双击 安装.bat 并选“装本机转写”。")
+        raise SystemExit("CUTPOST_ASR=local 但没装本机转写：在 CutPost 文件夹的地址栏输入 cmd 回车，运行 安装.bat -Local。")
     if not b:
         raise SystemExit(NO_KEY)
     return b

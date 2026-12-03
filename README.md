@@ -24,13 +24,12 @@
 
 1. 下载本仓库：GitHub 页面右上角 **Code → Download ZIP**，解压到一个文件夹，比如 `D:\CutPost`。
 2. 双击 **`安装.bat`**。它会：
-   - 找 Python 3.10–3.13（没有会提示你装，也可以让它用 winget 装）
-   - 检查 ffmpeg（没有可以让它用 winget 装）
-   - **请你粘贴百炼 Key**，写进本机的 `.env`
+   - 自动找 Python（没有就自动装）、自动装 ffmpeg
+   - **只问你一件事：粘贴百炼 Key**，写进本机的 `.env`
    - 最后自检，全部 ✅ 就能用
 
-   默认**不装任何 Python 包、不下载模型**。只有想在本机转写（录音不出电脑）时，才在安装时选“装本机转写”（约 2 GB）。
-3. 安装时跳过了 Key 的话：用记事本打开 CutPost 文件夹里的 `.env`，把 `DASHSCOPE_API_KEY=` 后面换成你的 Key，保存。
+   不装任何 Python 包、不下载模型。
+3. 以后要换 Key：用记事本打开 CutPost 文件夹里的 `.env`，把 `DASHSCOPE_API_KEY=` 后面换成新的 Key，保存。
 
 > **Key 只放在 `.env`**：它只在你电脑上，已被 `.gitignore` 排除，不会被提交。不要把 Key 写进别的文件、发到群里。
 
@@ -42,7 +41,7 @@
 | --- | --- | --- | --- |
 | **阿里云百炼（默认）** | `.env` 填 `DASHSCOPE_API_KEY=你的Key` | 1–3 分钟 | paraformer-v2 录音文件识别：字级时间戳 + 区分说话人，国内直连。录音先上传到百炼自己的临时存储，48 小时后自动删除。同一个 Key 也用来调通义千问写稿。海外（阿里云国际站）账号再加 `CUTPOST_DASHSCOPE_BASE_URL=https://dashscope-intl.aliyuncs.com/api/v1`。 |
 | 兼容 OpenAI 的语音 API | `.env` 填 `CUTPOST_ASR_API_KEY`，写 `CUTPOST_ASR=openai` | 1–3 分钟 | Groq（默认 whisper-large-v3）、OpenAI（`https://api.openai.com/v1` + `whisper-1`）等，需能返回 `verbose_json` 时间戳。国内一般连不上。不区分说话人。 |
-| 本机转写 | 安装时选“装本机转写”，`.env` 写 `CUTPOST_ASR=local` | CPU 50–60 分钟 | faster-whisper，录音不出电脑；要多装约 2 GB。 |
+| 本机转写 | 运行 `安装.bat -Local`，`.env` 写 `CUTPOST_ASR=local` | CPU 50–60 分钟 | faster-whisper，录音不出电脑；要多装约 2 GB。 |
 
 大模型默认也走百炼（通义千问 qwen-max）。想换 DeepSeek 等，在 `.env` 填 `CUTPOST_LLM_API_KEY`（见 `.env.example`）。
 

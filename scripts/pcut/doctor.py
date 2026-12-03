@@ -40,7 +40,7 @@ def main(online: bool = True) -> int:
               "在 .env 填 CUTPOST_ASR_API_KEY=你的Key")
     elif b == "local":
         check("转写：本机 faster-whisper", config.local_whisper_installed(),
-              "双击 安装.bat 并选“装本机转写”；或者去掉 .env 里的 CUTPOST_ASR=local，改用百炼 API")
+              "在 CutPost 文件夹的地址栏输入 cmd 回车，运行 安装.bat -Local；或者去掉 .env 里的 CUTPOST_ASR=local，改用百炼 API")
     else:
         check("语音转写 Key（阿里云百炼）", False,
               "到 https://bailian.console.aliyun.com 开通百炼、在“API-KEY”页面创建 Key，"
@@ -51,7 +51,7 @@ def main(online: bool = True) -> int:
     if b == "local":
         import importlib.util
         check("说话人区分（可选）：funasr", importlib.util.find_spec("funasr") is not None,
-              "重新运行 安装.bat 并选“区分说话人”（多下载约 2 GB）；不装也能剪，只是文字稿不标是谁说的", required=False)
+              "在 CutPost 文件夹的地址栏输入 cmd 回车，运行 安装.bat -Speakers（多下载约 2 GB）；不装也能剪，只是文字稿不标是谁说的", required=False)
     if b == "local":
         cuda = False
         try:

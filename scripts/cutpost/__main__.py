@@ -34,7 +34,7 @@ def main(argv=None):
         try:
             from pcut.cli import main as cut_main
         except ImportError as e:
-            sys.exit(f'剪辑功能缺 Python 包（{e.name}）。默认流程不需要额外的包；如果你在 .env 里写了 CUTPOST_ASR=local，先双击 安装.bat 选“装本机转写”。')
+            sys.exit(f'剪辑功能缺 Python 包（{e.name}）。默认流程不需要额外的包；如果你在 .env 里写了 CUTPOST_ASR=local，先在 CutPost 文件夹的地址栏输入 cmd 回车，运行 安装.bat -Local。')
         return cut_main([CUT_CMDS[argv[0]]] + argv[1:])
     ap = argparse.ArgumentParser(prog='cutpost', description='CutPost AI：AI 剪播客 + 自动出公众号推文')
     ap.add_argument('--version', action='version', version=__version__)

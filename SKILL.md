@@ -39,7 +39,7 @@ description: CutPost AI——AI 剪播客 + 自动出公众号推文。用户说
 
 0. 先跑 `cutpost doctor`（会真的连一下百炼，只拿上传授权，不上传录音）。转写和大模型都用**阿里云百炼 API Key**（一个 Key 两用），不需要装 Python 包、不下载模型，只要 Python + ffmpeg。
    - 没有 Key：告诉用户到 https://bailian.console.aliyun.com 开通百炼 →「API-KEY」→ 创建并复制；拿到后运行 `cutpost set-key <Key>`（写进 `~/.cutpost/.env`），或让用户自己用记事本填进 CutPost 文件夹的 `.env`。
-   - 不要去装 faster-whisper、下载模型、换 pip 镜像——那是可选的“本机转写”，只有用户明确要求录音不出电脑时才让用户双击 `安装.bat` 选“装本机转写”。
+   - 不要去装 faster-whisper、下载模型、换 pip 镜像——那是可选的“本机转写”，只有用户明确要求录音不出电脑时才让用户运行 `安装.bat -Local`。
    - 缺 ffmpeg：让用户运行 `winget install Gyan.FFmpeg`。
 1. 向用户问清：录音文件、本期文件夹、片头（或不加）、目标分钟、剪辑原则、节目名、主持人、嘉宾。**每期都问，不套用上期。**
 2. 运行 `cutpost cut "<录音>" "<本期文件夹>" --intro <片头路径或 n> --target <分钟> --rules "<原则>" --show <节目> --hosts <主持人> --guest <嘉宾>`。
