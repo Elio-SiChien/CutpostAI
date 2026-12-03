@@ -65,28 +65,65 @@ def ffprobe() -> str | None:
     return str(p) if p.exists() else shutil.which("ffprobe")
 
 
-# LLM: any OpenAI-compatible endpoint. Default DeepSeek (cheap; a 1-hour episode costs well under 1 RMB).
+def _real(key):
+    """.env.example 里的占位字（中文、带空格）没换掉时当作没填。"""
+    return key if key and key.isascii() and " " not in key else None
+
+
+# 阿里云百炼（DashScope）：默认的语音转写 + 大模型。一个 Key 两用。CutPost 改动 2026-12-03。
+def dashscope_key():
+    return _real(get("DASHSCOPE_API_KEY") or get("CUTPOST_DASHSCOPE_API_KEY"))
+
+
+DASHSCOPE_BASE = (get("CUTPOST_DASHSCOPE_BASE_URL") or "https://dashscope.aliyuncs.com/api/v1").rstrip("/")
+DASHSCOPE_ASR_MODEL = get("CUTPOST_DASHSCOPE_ASR_MODEL") or "paraformer-v2"
+
+
+# LLM: any OpenAI-compatible endpoint. 填了 CUTPOST_LLM_API_KEY（如 DeepSeek）就用它；没填但有百炼 Key 就用通义千问。
 def llm():
-    key = get("PCUT_LLM_API_KEY") or get("DEEPSEEK_API_KEY")
-    if key and (not key.isascii() or " " in key):     # .env.example 里的占位字没换掉，当作没填
-        key = None
-    base = get("PCUT_LLM_BASE_URL") or get("DEEPSEEK_BASE_URL") or "https://api.deepseek.com"
-    model = get("PCUT_LLM_MODEL") or get("DEEPSEEK_MODEL") or "deepseek-chat"
-    return key, base, model
+    key = _real(get("PCUT_LLM_API_KEY") or get("DEEPSEEK_API_KEY"))
+    if key:
+        base = get("PCUT_LLM_BASE_URL") or get("DEEPSEEK_BASE_URL") or "https://api.deepseek.com"
+        model = get("PCUT_LLM_MODEL") or get("DEEPSEEK_MODEL") or "deepseek-chat"
+        return key, base, model
+    dk = dashscope_key()
+    if dk:
+        base = get("PCUT_LLM_BASE_URL") or DASHSCOPE_BASE.replace("/api/v1", "/compatible-mode/v1")
+        return dk, base, get("PCUT_LLM_MODEL") or "qwen-plus"
+    return None, get("PCUT_LLM_BASE_URL") or "https://api.deepseek.com", get("PCUT_LLM_MODEL") or "deepseek-chat"
 
 
-# 转写（CutPost 改动 2026-11-29）：可插拔。auto = 填了语音 API Key 就用 API，没填用本机 faster-whisper；api / local 强制。
+# 转写（CutPost 改动 2026-12-03）：默认用大厂语音 API，用前要填 Key。
+#   auto（默认）：有百炼 Key 用百炼；否则有 CUTPOST_ASR_API_KEY 用兼容 OpenAI 的服务（Groq / OpenAI）；
+#                 都没有、但装了本机 faster-whisper 才用本机；全都没有就停下来提示填 Key。
+#   dashscope / openai / local：强制用某一个（旧写法 api = openai）。
 ASR = (get("PCUT_ASR", "auto") or "auto").strip().lower()
+if ASR == "api":
+    ASR = "openai"
 
 
 def asr_api():
-    """语音转写 API：任何兼容 OpenAI /audio/transcriptions 的服务（默认 Groq whisper-large-v3，也可换 OpenAI 等）。"""
-    key = get("PCUT_ASR_API_KEY") or get("GROQ_API_KEY")
-    if key and (not key.isascii() or " " in key):     # 占位字没换掉，当作没填
-        key = None
+    """兼容 OpenAI /audio/transcriptions 的语音服务（Groq、OpenAI 等）。"""
+    key = _real(get("PCUT_ASR_API_KEY") or get("GROQ_API_KEY"))
     base = get("PCUT_ASR_BASE_URL") or "https://api.groq.com/openai/v1"
     model = get("PCUT_ASR_MODEL") or "whisper-large-v3"
     return key, base, model
+
+
+def local_whisper_installed() -> bool:
+    import importlib.util
+    return importlib.util.find_spec("faster_whisper") is not None and importlib.util.find_spec("soundfile") is not None
+
+
+def asr_backend() -> str:
+    """'dashscope' | 'openai' | 'local' | ''（什么都没配）。"""
+    if ASR in ("dashscope", "openai", "local"):
+        return ASR
+    if dashscope_key():
+        return "dashscope"
+    if asr_api()[0]:
+        return "openai"
+    return "local" if local_whisper_installed() else ""
 
 
 WHISPER_MODEL = get("PCUT_WHISPER_MODEL", "mobiuslabsgmbh/faster-whisper-large-v3-turbo")

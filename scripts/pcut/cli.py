@@ -1,8 +1,9 @@
 """剪辑引擎（来自 podcastcut-skills-oss 的 pcut v0.2，MIT）。用户用 `cutpost` 命令调用，见仓库 README。
 
-  cutpost doctor                        检查 ffmpeg / Python 包 / Key / 模型
+  cutpost doctor                        检查 ffmpeg / Key（默认只要一个阿里云百炼 Key）
+  cutpost set-key <百炼Key>             把 Key 存进 ~/.cutpost/.env
   cutpost cut-new <录音> <本期文件夹>   ① 每期先问：片头、目标时长、剪辑原则、主持人、嘉宾
-  cutpost transcribe <本期文件夹>       ② 核实时长 + 词级转写 + 区分说话人（可选）
+  cutpost transcribe <本期文件夹>       ② 核实时长 + 词级转写 + 区分说话人（默认阿里云百炼 API）
   cutpost propose <本期文件夹>          ③ 大模型给内容块打分，程序按目标时长挑
   cutpost review <本期文件夹>           ③b 浏览器里审删减（assemble 前必须审）
   cutpost assemble <本期文件夹>         ④ 从原始录音剪 → 压停顿 → 片头 → 响度 → mp3
@@ -147,13 +148,15 @@ def cmd_transcribe(a) -> None:
     from . import diarize, transcribe
     ep = Path(a.episode); r, w = req_of(ep), W(ep)
     print("② 解码核实时长…"); print("  ", transcribe.decode(r["source"], w))
-    print("② 转写（语音 API 1 小时录音约 1–3 分钟；本机 CPU 约 50–60 分钟，有 NVIDIA 显卡快很多）…")
-    sents = transcribe.words(w, transcribe.whisper_prompt(r))
-    if diarize.available():
+    print("② 转写（语音 API：1 小时录音约 1–3 分钟）…")
+    sents = transcribe.words(w, transcribe.whisper_prompt(r), r)
+    if any(s.get("spk") for s in sents):
+        pass                              # 百炼已经区分了说话人
+    elif diarize.available():
         print("② 区分说话人…")
         print("  ", diarize.label(w / "audio16k.wav", sents, r["hosts"], r["guest"], r.get("enroll", {})))
     else:
-        print("  ⚠️ 没装说话人模型（funasr + CAM++），跳过区分说话人；文字稿里不标是谁说的。见 doctor。")
+        print("  ⚠️ 这次转写没有区分说话人，文字稿里不标是谁说的。")
     wj(w / "sentences.json", sents)
     print(f"下一步：cutpost propose \"{ep}\"")
 
@@ -288,8 +291,8 @@ def cmd_verify(a) -> None:
     rep = rj(w / "assemble_report.json")
     print("⑤ 成品重新转写（核对文字稿和音频对得上）…")
     transcribe.decode(out, v)
-    sents = transcribe.words(v, transcribe.whisper_prompt(r))
-    if diarize.available():
+    sents = transcribe.words(v, transcribe.whisper_prompt(r), r)
+    if not any(s.get("spk") for s in sents) and diarize.available():
         diarize.label(v / "audio16k.wav", sents, r["hosts"], r["guest"], r.get("enroll", {}))
     g = glossary(ep, r); intro_end = rep["intro_sec"] + 0.5 if r.get("intro") else 0
     for s in sents:
@@ -351,6 +354,12 @@ def cmd_status(a) -> None:
 
 def cmd_run(a) -> None:
     ep = Path(a.episode)
+    if not (ep / "work" / "sentences.json").exists():     # 开工前先确认 Key 填了，别等问完问题才报错
+        from . import transcribe
+        transcribe.backend()
+    if not config.llm()[0]:
+        raise SystemExit("没有大模型 Key：.env 里填 DASHSCOPE_API_KEY（阿里云百炼，转写和大模型共用）；"
+                         "或单独填 CUTPOST_LLM_API_KEY（如 DeepSeek）。")
     if not (ep / "本期要求.json").exists():
         cmd_new(a)
     ns = argparse.Namespace(episode=a.episode, yes=False, no_browser=False)
@@ -363,6 +372,22 @@ def cmd_run(a) -> None:
     cmd_assemble(ns); cmd_verify(ns)
     from cutpost import draft          # CutPost：推文草稿 + article.html（有 episode.json 时）
     draft.run(str(ep))
+
+
+def cmd_set_key(a) -> None:
+    """把阿里云百炼 Key 写进 ~/.cutpost/.env（转写和大模型共用）。不回显 Key。"""
+    k = (a.key or "").strip()
+    if not k or not k.isascii() or " " in k:
+        raise SystemExit("Key 看起来不对：应该是 sk- 开头、没有空格的一串字符。")
+    f = config.HOME / ".env"; f.parent.mkdir(parents=True, exist_ok=True)
+    lines = [x for x in (f.read_text(encoding="utf-8").splitlines() if f.exists() else [])
+             if not x.strip().startswith("DASHSCOPE_API_KEY=")]
+    f.write_text("\n".join(lines + [f"DASHSCOPE_API_KEY={k}"]) + "\n", encoding="utf-8")
+    try:
+        f.chmod(0o600)
+    except OSError:
+        pass
+    print(f"已保存阿里云百炼 Key 到 {f}（只在这台电脑上）。运行 cutpost doctor 确认。")
 
 
 def cmd_doctor(a) -> None:
@@ -386,6 +411,7 @@ def main(argv=None) -> None:
         s = sub.add_parser(name); s.add_argument("episode")
         s.add_argument("--yes", action="store_true"); s.add_argument("--no-browser", action="store_true")
     sub.add_parser("doctor")
+    s = sub.add_parser("set-key"); s.add_argument("key")
     a = p.parse_args(argv)
     for f in ("episode", "audio", "intro", "glossary", "intro_dir"):    # child scripts run in other folders
         v = getattr(a, f, None)
@@ -395,4 +421,4 @@ def main(argv=None) -> None:
             setattr(a, f, str(Path(v).resolve()))
     {"new": cmd_new, "run": cmd_run, "transcribe": cmd_transcribe, "propose": cmd_propose, "review": cmd_review,
      "assemble": cmd_assemble, "verify": cmd_verify, "article": cmd_article, "status": cmd_status,
-     "doctor": cmd_doctor}[a.cmd](a)
+     "doctor": cmd_doctor, "set-key": cmd_set_key}[a.cmd](a)

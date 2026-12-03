@@ -86,7 +86,7 @@ def ask_json(prompt, temperature=0.5):
     cfg = _config()
     key, base, model = cfg.llm()
     if not key:
-        sys.exit('没有大模型 Key：把 CutPost 文件夹里的 .env.example 复制成 .env，填 CUTPOST_LLM_API_KEY=你的Key（默认 DeepSeek）。')
+        sys.exit('没有大模型 Key：把 CutPost 文件夹里的 .env.example 复制成 .env，填 DASHSCOPE_API_KEY=你的阿里云百炼 Key（转写和大模型共用）；或单独填 CUTPOST_LLM_API_KEY（如 DeepSeek）。')
     body = json.dumps({'model': model, 'temperature': temperature, 'response_format': {'type': 'json_object'},
                        'messages': [{'role': 'user', 'content': prompt}]}).encode('utf-8')
     req = urllib.request.Request(base.rstrip('/') + '/chat/completions', data=body,

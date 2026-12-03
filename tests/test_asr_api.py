@@ -56,16 +56,19 @@ class ApiBackend(unittest.TestCase):
         self.env.stop(); self.srv.shutdown()
 
     def test_backend_choice(self):
-        with mock.patch.object(config, "ASR", "auto"):
-            self.assertEqual(transcribe.backend(), "api")
-        with mock.patch.object(config, "ASR", "local"):
-            self.assertEqual(transcribe.backend(), "local")
+        with mock.patch.object(config, "_ENV", {}), mock.patch.object(config, "ASR", "auto"), \
+                mock.patch.object(config, "dashscope_key", return_value=None):
+            self.assertEqual(transcribe.backend(), "openai")          # 没有百炼 Key、有兼容 OpenAI 的 Key
         with mock.patch.dict(os.environ, {"CUTPOST_ASR_API_KEY": "在这里填你的Key"}), \
-                mock.patch.object(config, "_ENV", {}), mock.patch.object(config, "ASR", "auto"):
-            self.assertEqual(transcribe.backend(), "local")          # 占位字当没填
+                mock.patch.object(config, "_ENV", {}), mock.patch.object(config, "ASR", "auto"), \
+                mock.patch.object(config, "dashscope_key", return_value=None), \
+                mock.patch.object(config, "local_whisper_installed", return_value=False), \
+                self.assertRaises(SystemExit) as cm:
+            transcribe.backend()                                       # 占位字当没填 → 提示去填 Key
+        self.assertIn("DASHSCOPE_API_KEY", str(cm.exception))
 
     def test_chunks_offsets_and_request(self):
-        with mock.patch.object(config, "ASR", "api"), mock.patch.object(transcribe, "CHUNK_SEC", 30):
+        with mock.patch.object(config, "ASR", "openai"), mock.patch.object(transcribe, "CHUNK_SEC", 30):
             s = transcribe.words(self.tmp, "测试提示")
         self.assertEqual(len(SEEN), 3)                               # 70 秒按 30 秒切 = 3 段
         self.assertTrue(all(x["path"] == "/v1/audio/transcriptions" and x["auth"] == "Bearer test-key"
@@ -76,7 +79,7 @@ class ApiBackend(unittest.TestCase):
 
     def test_error_in_api_mode_stops_with_chinese_message(self):
         self.srv.fail = True
-        with mock.patch.object(config, "ASR", "api"), self.assertRaises(SystemExit) as cm:
+        with mock.patch.object(config, "ASR", "openai"), self.assertRaises(SystemExit) as cm:
             transcribe.words(self.tmp, "测试提示")
         self.assertIn("Key 不对", str(cm.exception))
 

@@ -1,11 +1,12 @@
 ﻿# CutPost AI 安装脚本（Windows）。平时双击仓库根目录的 安装.bat 即可，它会调用本脚本。
 # 也可以在 PowerShell 里带参数运行：
-#   powershell -ExecutionPolicy Bypass -File scripts\install_windows.ps1 [-Speakers] [-SkipModel] [-NoPrompt]
-#     -Speakers   同时装“区分说话人”（多下载约 2 GB）
-#     -SkipModel  先不下载转写模型（第一次剪的时候再自动下载）
-#     -NoPrompt   不问问题，全部用默认（不装说话人区分、不自动装 ffmpeg、下载转写模型）
-# 它不会问你要、也不会保存任何 API Key：Key 由你自己写进 .env。
-param([switch]$Speakers, [switch]$SkipModel, [switch]$NoPrompt)
+#   powershell -ExecutionPolicy Bypass -File scripts\install_windows.ps1 [-Local] [-Speakers] [-SkipModel] [-NoPrompt]
+#     -Local      另外装“本机转写”（faster-whisper，录音不出电脑，多下载约 2 GB）。默认不装：用阿里云百炼 API 转写
+#     -Speakers   本机转写时再装“区分说话人”（又多约 2 GB；用百炼时不需要）
+#     -SkipModel  装了本机转写但先不下载模型
+#     -NoPrompt   不问问题，全部用默认（只装必需的：不装本机转写、不自动装 ffmpeg、不填 Key）
+# Key 只会写进本机的 .env（已被 .gitignore 排除，不会上传）。
+param([switch]$Local, [switch]$Speakers, [switch]$SkipModel, [switch]$NoPrompt)
 $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
 $Venv = Join-Path $Repo ".venv"
@@ -53,18 +54,22 @@ if (-not $py) {
 }
 Write-Host "    用 $py"
 
-Write-Host "2/6 建虚拟环境 .venv 并安装 Python 包（第一次约 3-5 分钟）..."
+Write-Host "2/6 建虚拟环境 .venv ..."
 if (-not (Test-Path (Join-Path $Venv "Scripts\python.exe"))) {
     $parts = $py.Split(" ", 2)
     if ($parts.Count -gt 1) { & $parts[0] $parts[1] -m venv $Venv } else { & $parts[0] -m venv $Venv }
 }
 $vpy = Join-Path $Venv "Scripts\python.exe"
-if (-not $Speakers -and -not $NoPrompt) {
-    $Speakers = Ask "    要装“区分说话人”吗？文字稿会标出是谁说的，多下载约 2 GB。(y/N)" $false
+Write-Host "    默认用阿里云百炼的语音 API 转写，不需要装任何 Python 包、不用下载模型。"
+if ($Speakers) { $Local = $true }
+if (-not $Local -and -not $NoPrompt) {
+    $Local = Ask "    要另外装“本机转写”吗？录音不出电脑、不用语音 Key，但要多下载约 2 GB，CPU 上 1 小时录音转 50-60 分钟。一般不用装。(y/N)" $false
 }
-if ($Speakers) { Pip-Install $vpy (Join-Path $Repo "requirements-speakers.txt") }
-else { Pip-Install $vpy (Join-Path $Repo "requirements.txt") }
-Write-Host "    Python 包装好了。"
+if ($Local -and -not $Speakers -and -not $NoPrompt) {
+    $Speakers = Ask "    本机转写要不要再装“区分说话人”（又多约 2 GB）？(y/N)" $false
+}
+if ($Speakers) { Pip-Install $vpy (Join-Path $Repo "requirements-speakers.txt"); Write-Host "    本机转写 + 区分说话人 装好了。" }
+elseif ($Local) { Pip-Install $vpy (Join-Path $Repo "requirements-local.txt"); Write-Host "    本机转写 装好了。" }
 
 Write-Host "3/6 检查 ffmpeg ..."
 $ff = Get-Command ffmpeg -ErrorAction SilentlyContinue
@@ -76,17 +81,32 @@ else {
     else { Write-Host "    之后自己运行：winget install Gyan.FFmpeg" }
 }
 
-Write-Host "4/6 准备 .env（放 API Key 的文件，只在你电脑上，不会上传）..."
+Write-Host "4/6 填 API Key（只存在本机的 .env，不会上传）..."
 $envFile = Join-Path $Repo ".env"
-if (-not (Test-Path $envFile)) {
-    Copy-Item (Join-Path $Repo ".env.example") $envFile
-    Write-Host "    已从 .env.example 复制出 .env。请用记事本打开它，把 CUTPOST_LLM_API_KEY= 后面换成你的 Key。"
-    if (Ask "    现在用记事本打开 .env 吗？(y/N)" $false) { Start-Process notepad $envFile }
-} else { Write-Host "    .env 已存在，不动它。" }
+if (-not (Test-Path $envFile)) { Copy-Item (Join-Path $Repo ".env.example") $envFile; Write-Host "    已从 .env.example 复制出 .env。" }
+$cur = Get-Content $envFile -Encoding UTF8
+$hasKey = $cur | Where-Object { $_ -match '^DASHSCOPE_API_KEY=[\x21-\x7E]+$' }
+if ($hasKey) { Write-Host "    .env 里已经有阿里云百炼 Key，不动它。" }
+elseif (-not $NoPrompt) {
+    Write-Host "    CutPost 用阿里云百炼的 API 转写录音、出删减建议、写推文，一个 Key 全用上。"
+    Write-Host "    没有 Key：打开 https://bailian.console.aliyun.com ，登录阿里云 → 开通百炼 → 左下角“API-KEY”→ 创建 API-KEY → 复制。"
+    $k = Read-Host "    把 Key 粘贴到这里后回车（sk- 开头；直接回车跳过，之后自己写进 .env）"
+    $k = $k.Trim()
+    if ($k) {
+        $out = @(); $done = $false
+        foreach ($line in $cur) { if ($line -match '^\s*#?\s*DASHSCOPE_API_KEY=') { $out += "DASHSCOPE_API_KEY=$k"; $done = $true } else { $out += $line } }
+        if (-not $done) { $out += "DASHSCOPE_API_KEY=$k" }
+        $utf8 = New-Object System.Text.UTF8Encoding($false)
+        [System.IO.File]::WriteAllLines($envFile, $out, $utf8)
+        Write-Host "    已写进 .env。"
+    } else { Write-Host "    跳过。之后用记事本打开 $envFile ，把 DASHSCOPE_API_KEY= 后面换成你的 Key。" }
+} else { Write-Host "    之后用记事本打开 $envFile ，把 DASHSCOPE_API_KEY= 后面换成你的 Key。" }
 
-Write-Host "5/6 下载转写模型（faster-whisper，约 1.6 GB，只下一次）..."
-if ($SkipModel) { Write-Host "    跳过；第一次剪的时候会自动下载。" }
+Write-Host "5/6 本机转写模型 ..."
+if (-not $Local) { Write-Host "    没装本机转写，跳过（用阿里云百炼 API 转写）。" }
+elseif ($SkipModel) { Write-Host "    跳过；第一次剪的时候会自动下载。" }
 else {
+    Write-Host "    下载 faster-whisper 模型（约 1.6 GB，只下一次）..."
     $dl = "import os,sys; sys.path.insert(0, r'$Repo\scripts'); from pcut import config; from faster_whisper import WhisperModel; WhisperModel(config.WHISPER_MODEL, device='cpu', compute_type='int8'); print('    模型就绪：' + config.WHISPER_MODEL)"
     & $vpy -c $dl
     if ($LASTEXITCODE -ne 0) {
@@ -96,6 +116,7 @@ else {
         if ($LASTEXITCODE -ne 0) { Write-Host "    还是失败。可以先跳过：在 .env 里加一行 HF_ENDPOINT=https://hf-mirror.com，第一次剪时会再下载。" }
         else { Write-Host "    提示：以后也走镜像的话，在 .env 里加一行 HF_ENDPOINT=https://hf-mirror.com" }
     }
+    Write-Host "    要用本机转写，在 .env 里写一行 CUTPOST_ASR=local（不写的话，填了百炼 Key 仍然优先用百炼）。"
 }
 
 Write-Host "6/6 自检 ..."

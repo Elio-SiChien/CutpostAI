@@ -1,0 +1,5 @@
+# 可选：本机转写（faster-whisper）。录音不出电脑；第一次还要下载约 1.6 GB 的模型。
+# 安装.bat 里选“装本机转写”会自动装；然后在 .env 写 CUTPOST_ASR=local。
+faster-whisper>=1.0
+soundfile>=0.12
+numpy>=1.24

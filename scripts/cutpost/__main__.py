@@ -1,9 +1,10 @@
 """CutPost 命令入口（Windows 上用 cutpost.bat；AI 工具也调这里）。
 
-剪播客（需要先运行 安装.bat）：
+剪播客（需要 Python + ffmpeg + 阿里云百炼 API Key）：
     cut <录音> <本期文件夹>              一条命令：转写 → 删减建议 → 审核网页 → 出成品 → 文字稿/章节/核查 → 推文
     cut-new / transcribe / propose / review / assemble / verify / status <本期文件夹>   分步跑
-    doctor                              检查 ffmpeg、Python 包、Key、模型
+    doctor                              检查 ffmpeg、Key
+    set-key <百炼Key>                   把 Key 存进 ~/.cutpost/.env
 
 出推文（只要 Python，不用装别的）：
     draft <本期文件夹> [--transcript 文字稿]   大模型从文字稿写推文草稿；有 episode.json 就出 article.html
@@ -22,7 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 # 这些命令交给剪辑引擎（scripts/pcut）；cut = 引擎的 run，cut-new = 引擎的 new
 CUT_CMDS = {'cut': 'run', 'cut-new': 'new', 'transcribe': 'transcribe', 'propose': 'propose', 'review': 'review',
-            'assemble': 'assemble', 'verify': 'verify', 'status': 'status', 'doctor': 'doctor'}
+            'assemble': 'assemble', 'verify': 'verify', 'status': 'status', 'doctor': 'doctor', 'set-key': 'set-key'}
 
 
 def main(argv=None):
@@ -33,7 +34,7 @@ def main(argv=None):
         try:
             from pcut.cli import main as cut_main
         except ImportError as e:
-            sys.exit(f'剪辑功能缺 Python 包（{e.name}）。先双击 安装.bat，再用 cutpost.bat 运行。')
+            sys.exit(f'剪辑功能缺 Python 包（{e.name}）。默认流程不需要额外的包；如果你在 .env 里写了 CUTPOST_ASR=local，先双击 安装.bat 选“装本机转写”。')
         return cut_main([CUT_CMDS[argv[0]]] + argv[1:])
     ap = argparse.ArgumentParser(prog='cutpost', description='CutPost AI：AI 剪播客 + 自动出公众号推文')
     ap.add_argument('--version', action='version', version=__version__)
@@ -54,7 +55,7 @@ def main(argv=None):
     p.add_argument('--no-render', action='store_true', help='只写草稿，不出 article.html')
 
     for c in CUT_CMDS:
-        sub.add_parser(c, help='剪播客：' + {'cut': '一条命令从录音到成品+推文', 'doctor': '自检'}.get(c, '分步'))
+        sub.add_parser(c, help='剪播客：' + {'cut': '一条命令从录音到成品+推文', 'doctor': '自检', 'set-key': '保存阿里云百炼 Key'}.get(c, '分步'))
 
     p = sub.add_parser('show', help='管理节目配置')
     ss = p.add_subparsers(dest='action', required=True)

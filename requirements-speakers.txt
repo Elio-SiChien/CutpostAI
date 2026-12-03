@@ -1,4 +1,5 @@
--r requirements.txt
+# 可选：本机转写时区分说话人（约 2 GB）。用阿里云百炼转写时不需要，百炼自己会区分说话人。
+-r requirements-local.txt
 funasr>=1.1
 torch
 torchaudio

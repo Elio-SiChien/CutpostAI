@@ -28,11 +28,17 @@ description: CutPost AI——AI 剪播客 + 自动出公众号推文。用户说
 
 问完后写 `<本期文件夹>/episode.json`，格式照 `<SKILL_DIR>/schemas/episode.example.json`。照片、编尾卡片写相对本期文件夹的路径。
 
-## 2. 剪辑（需要先装好：用户双击过 `安装.bat`；不确定就跑 `cutpost doctor`）
-这里的 `cutpost` 指 `<SKILL_DIR>/cutpost.bat`（Windows）。
+## 2. 剪辑（先跑 `cutpost doctor`）
+这里的 `cutpost` 指 `<SKILL_DIR>/cutpost.bat`（Windows）或 `python <SKILL_DIR>/scripts/run.py`。
+**在用户自己的电脑上跑**（本机的 Claude Code / Codex）。云端沙盒一般连不上阿里云百炼，会报“连不上”，那不是 Key 的问题。
+
+0. 先跑 `cutpost doctor`。转写和大模型都用**阿里云百炼 API Key**（一个 Key 两用），不需要装 Python 包、不下载模型，只要 Python + ffmpeg。
+   - 没有 Key：告诉用户到 https://bailian.console.aliyun.com 开通百炼 →「API-KEY」→ 创建并复制；拿到后运行 `cutpost set-key <Key>`（写进 `~/.cutpost/.env`），或让用户自己用记事本填进 CutPost 文件夹的 `.env`。
+   - 不要去装 faster-whisper、下载模型、换 pip 镜像——那是可选的“本机转写”，只有用户明确要求录音不出电脑时才让用户双击 `安装.bat` 选“装本机转写”。
+   - 缺 ffmpeg：让用户运行 `winget install Gyan.FFmpeg`。
 1. 向用户问清：录音文件、本期文件夹、片头（或不加）、目标分钟、剪辑原则、节目名、主持人、嘉宾。**每期都问，不套用上期。**
 2. 运行 `cutpost cut "<录音>" "<本期文件夹>" --intro <片头路径或 n> --target <分钟> --rules "<原则>" --show <节目> --hosts <主持人> --guest <嘉宾>`。
-   转写很慢（1 小时录音 CPU 约 50–60 分钟），告诉用户在跑，不要反复重启。
+   百炼转写 1 小时录音约 1–3 分钟（含上传），会自动区分说话人。
 3. 跑到审核页会自动打开浏览器：**让用户自己审**（AI 建议和人工剪法只重合约 77%）。不要替用户加 `--yes`。
 4. 用户审完，流程自动出片、复核、写推文。把 `<本期文件夹>/成品/` 里的成品 mp3、核查报告、删减清单路径告诉用户。
 5. 删错了：`cutpost review` 重新勾 → `cutpost assemble` → `cutpost verify` → `cutpost draft`。
@@ -59,7 +65,7 @@ description: CutPost AI——AI 剪播客 + 自动出公众号推文。用户说
 它把整个 skill 复制到 `~/.claude/skills/cutpost`（Claude Code）和 `~/.agents/skills/cutpost`（Codex）。已登记的节目保存在 `~/.cutpost/`，更新不会丢。
 
 ## 规则
-- 不替用户安装软件。剪辑缺依赖时，让用户双击 `安装.bat`；推文部分只用 Python 标准库。
-- 不打印、不读出 `.env` 里的密钥；不把 Key 写进任何其他文件。
+- 不替用户安装软件。默认流程只要 Python + ffmpeg + 百炼 Key，不需要任何 Python 包。
+- 不打印、不读出 `.env` 里的密钥；Key 只通过 `cutpost set-key` 写进 `~/.cutpost/.env`，或由用户自己填进 `.env`，不写进任何其他文件。
 - 用户的修改意见默认只改本期；用户明确说“以后都这样”，才改节目配置。
 - 不要把嘉宾的真实信息（姓名、照片、联系方式、经历）写进 skill 文件夹里；每期的文件放在用户自己的本期文件夹。
