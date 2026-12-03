@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -19,7 +20,7 @@ for _s in (sys.stdout, sys.stderr):      # Windows 控制台默认编码打不�
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from pcut import config  # noqa: E402
-from pcut.review import apply_keep, build_data, serve  # noqa: E402
+from pcut.review import apply_keep, apply_sent_keep, build_data, serve  # noqa: E402
 from pcut.select import (chapters_ok, choose, clean_blocks, delete_segments, keep_ranges,  # noqa: E402
                          kept_sec)
 
@@ -86,12 +87,64 @@ class Review(unittest.TestCase):
                 self.assertEqual((r.status, len(r.read())), (206, 10))
                 urllib.request.urlopen(url + "save", data=json.dumps({"keep": [True, True]}).encode())
                 p = json.loads(plan.read_text(encoding="utf-8"))
-                self.assertEqual((p["keep"], p["reviewed"]), ([[0, 9]], True))
-                self.assertEqual(len(saved), 1)
+                self.assertEqual(p["keep"], [[0, 9]])
+                self.assertFalse(p.get("reviewed"))          # 自动保存不算审完
+                urllib.request.urlopen(url + "done", data=json.dumps({"keep": [True, True]}).encode())
+                self.assertTrue(json.loads(plan.read_text(encoding="utf-8"))["reviewed"])
+                self.assertEqual(len(saved), 2)
             finally:
                 srv.shutdown()
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_sentence_level_save_splits_blocks(self):
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            s = sents_every(10)
+            blocks = [{"from": 0, "to": 4, "keep": True, "importance": 4, "reason": "主干"},
+                      {"from": 5, "to": 9, "keep": False, "importance": 2, "type": "细节展开", "reason": "展开过多"}]
+            plan = tmp / "plan.json"
+            plan.write_text(json.dumps({"blocks": blocks, "keep": [[0, 4]], "target_min": 1,
+                                        "llm_chapters": [{"from": 0, "title": "开场"}, {"from": 99, "title": "坏的"}]}),
+                            encoding="utf-8")
+            audio = tmp / "a.wav"; audio.write_bytes(b"RIFF" + b"\0" * 5000)
+            renamed = []
+            srv, url = serve(tmp, audio, plan, s, "t", 0, on_save=lambda p: None, open_browser=False, block=False,
+                             total_sec=100.0, on_rename=lambda ss, o, n: renamed.append((o, n)))
+            try:
+                page = urllib.request.urlopen(url).read().decode()
+                self.assertIn("试听成品", page)
+                d = json.loads(urllib.request.urlopen(url + "data").read())
+                self.assertEqual(len(d["sentences"]), 10)
+                self.assertEqual([x["keep"] for x in d["sentences"]], [True] * 5 + [False] * 5)
+                self.assertTrue(d["sentences"][5]["head"] and d["sentences"][5]["reason"] == "展开过多")
+                self.assertEqual(d["chapters"], [{"from": 0, "title": "开场"}])
+                self.assertEqual(d["total"], 100.0)
+                keep = [True] * 5 + [False, False, True, False, False]       # 删掉的那块里恢复一句
+                urllib.request.urlopen(url + "save", data=json.dumps({"sent_keep": keep}).encode())
+                p = json.loads(plan.read_text(encoding="utf-8"))
+                self.assertEqual(p["keep"], [[0, 4], [7, 7]])
+                self.assertEqual([(b["from"], b["to"], b["keep"], b["ai_keep"]) for b in p["blocks"]],
+                                 [(0, 4, True, True), (5, 6, False, False), (7, 7, True, False), (8, 9, False, False)])
+                self.assertEqual(p["blocks"][2]["reason"], "展开过多")
+                # 再打开：拆开的三小块在页面上仍是一段，标签只出现一次
+                d = json.loads(urllib.request.urlopen(url + "data").read())
+                self.assertEqual([x["keep"] for x in d["sentences"]], keep)
+                self.assertEqual(sum(x["head"] for x in d["sentences"][5:]), 1)
+                self.assertEqual(len({x["g"] for x in d["sentences"][5:]}), 1)
+                urllib.request.urlopen(url + "rename", data=json.dumps({"old": "A", "new": "小王"}).encode())
+                self.assertEqual((s[0]["spk"], renamed), ("小王", [("A", "小王")]))
+                with self.assertRaises(urllib.error.HTTPError):
+                    urllib.request.urlopen(url + "save", data=json.dumps({"sent_keep": [True]}).encode())
+            finally:
+                srv.shutdown()
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_sent_keep_covers_unblocked_sentences(self):
+        p = apply_sent_keep({"blocks": [{"from": 1, "to": 2, "keep": True}]}, [True, True, False, True], 4)
+        self.assertEqual([(b["from"], b["to"], b["keep"]) for b in p["blocks"]], [(0, 0, True), (1, 1, True), (2, 2, False), (3, 3, True)])
+        self.assertEqual(p["keep"], [[0, 1], [3, 3]])
 
     def test_apply_keep_rejects_wrong_length(self):
         with self.assertRaises(ValueError):

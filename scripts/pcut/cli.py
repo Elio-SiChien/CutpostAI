@@ -221,13 +221,30 @@ def review_audio(r: dict, w: Path) -> Path:
     return src if src.suffix.lower() in (".mp3", ".m4a", ".wav", ".aac", ".ogg") else w / "audio16k.wav"
 
 
+def rename_speaker(ep: Path, sents: list[dict], old: str, new: str) -> None:
+    """审片页上改了说话人名字：写回 sentences.json，并记进本期要求.json，复核（成品重新转写）时照样改。"""
+    wj(W(ep) / "sentences.json", sents)
+    f = ep / "本期要求.json"
+    r = rj(f)
+    m = r.setdefault("speaker_rename", {})
+    for k, v in list(m.items()):          # A→B 之后又 B→C：A 直接到 C
+        if v == old:
+            m[k] = new
+    m[old] = new
+    m.setdefault(old.replace("（按出场顺序推断）", ""), new)
+    wj(f, r)
+
+
 def cmd_review(a) -> None:
     from .review import serve
     ep = Path(a.episode); r, w = req_of(ep), W(ep)
     sents = rj(w / "sentences.json"); intro = intro_seconds(r)
-    serve(ep, review_audio(r, w), w / "plan.json", sents, f"{r.get('show', '')} {r.get('guest', '')}", intro,
+    total = rj(w / "duration.json")["decoded_sec"] if (w / "duration.json").exists() else None
+    title = " · ".join(x for x in (r.get("show", ""), r.get("guest", "")) if x)
+    serve(ep, review_audio(r, w), w / "plan.json", sents, title, intro,
           on_save=lambda plan: write_suggestion_md(ep, plan, sents, r["target_min"], intro),
-          open_browser=not a.no_browser)
+          on_rename=lambda ss, old, new: rename_speaker(ep, ss, old, new),
+          open_browser=not a.no_browser, total_sec=total)
     print(f"审核结束。下一步：cutpost assemble \"{ep}\"")
 
 
@@ -317,7 +334,10 @@ def cmd_verify(a) -> None:
     g = glossary(ep, r); intro_end = rep["intro_sec"] + 0.5 if r.get("intro") else 0
     for s in sents:
         s["text"] = apply_glossary(s["text"], g).strip("，,。 ")
-        s["spk"] = "片头" if s["start"] < intro_end - 0.3 else s.get("spk", "").replace("（按出场顺序推断）", "")
+        ren = r.get("speaker_rename") or {}
+        spk = ren.get(s.get("spk", ""), s.get("spk", ""))
+        spk = spk.replace("（按出场顺序推断）", "")
+        s["spk"] = "片头" if s["start"] < intro_end - 0.3 else ren.get(spk, spk)
     sents = [s for s in sents if s["text"]]
     wj(v / "sentences.json", sents)
     paras = paragraphs(sents)

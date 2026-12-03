@@ -15,3 +15,4 @@ CutPost AI 本身用 MIT 许可（见 `LICENSE`）。剪辑部分来自下面这
   | `tests/test_pipeline.py` | `app/tests/test_pipeline.py` | 导入路径 |
 
 - 2026-12-03：`scripts/pcut/` 的 `doctor` 默认联网验证百炼临时上传授权（`--offline` 只查本机）；网络被沙箱拦住（DNS 失败、WinError 10013）时立刻停下并说明怎么放行；`run` 在提问前先测一次连通。
+- 2026-12-03：`scripts/pcut/review.py` 审核页重写为逐句审片（`review.html`）：试听成品、Shift 连选、整段恢复、说话人改名、自动保存；只有点“完成审片”才算审完。

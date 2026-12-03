@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CutPost 审片</title>
+<style>
+:root{
+  --bg:#f4f1ea;--panel:#faf8f3;--ink:#1f1d1a;--mut:#7a756c;--faint:#b9b3a7;--line:#e2ddd2;
+  --bar:#1c1b19;--bar-ink:#f1eee7;--bar-mut:#9a958b;--acc:#b4492f;--acc-soft:#f3e2da;--ok:#3d7a55;
+  --hl:#ffffff;--tag:#ece7dc;
+  --serif:"Noto Serif SC","Source Han Serif SC","Songti SC","STSong","SimSun",serif;
+  --sans:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#191816;--panel:#201f1c;--ink:#ece8df;--mut:#a29c90;--faint:#6b665d;--line:#34312c;
+  --bar:#0f0e0d;--bar-ink:#ece8df;--bar-mut:#8a857b;--acc:#e07a5c;--acc-soft:#3a2721;--ok:#7cc79b;--hl:#2a2825;--tag:#2c2a26}}
+:root[data-theme="dark"]{
+  --bg:#191816;--panel:#201f1c;--ink:#ece8df;--mut:#a29c90;--faint:#6b665d;--line:#34312c;
+  --bar:#0f0e0d;--bar-ink:#ece8df;--bar-mut:#8a857b;--acc:#e07a5c;--acc-soft:#3a2721;--ok:#7cc79b;--hl:#2a2825;--tag:#2c2a26}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:15px/1.6 var(--sans);display:grid;grid-template-rows:52px 1fr 64px;height:100vh;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+/* top bar */
+.top{background:var(--bar);color:var(--bar-ink);display:flex;align-items:center;gap:16px;padding:0 20px}
+.top .brand{font-family:var(--serif);font-weight:700;font-size:17px;letter-spacing:.04em}
+.top .ep{color:var(--bar-mut);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .sp{flex:1}
+.top .saved{color:var(--bar-mut);font-size:12px;white-space:nowrap}
+.top .help{width:28px;height:28px;border:1px solid var(--bar-mut);border-radius:50%;color:var(--bar-mut);font-size:14px}
+.top .done{background:var(--bar-ink);color:var(--bar);padding:7px 16px;border-radius:6px;font-weight:600;white-space:nowrap}
+/* layout */
+.wrap{display:grid;grid-template-columns:320px 1fr;min-height:0}
+aside{background:var(--panel);border-right:1px solid var(--line);overflow:auto;padding:24px 22px 40px}
+.lbl{font-size:12px;letter-spacing:.18em;color:var(--mut);margin:0 0 10px}
+.dur{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.dur .from{font-family:var(--serif);font-size:22px;color:var(--faint);text-decoration:line-through}
+.dur .arrow{color:var(--faint)}
+.dur .to{font-family:var(--serif);font-size:44px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+.dur .to.over{color:var(--acc)}
+.durnote{font-size:14px;color:var(--mut);margin-top:4px}
+.durnote b{color:var(--ink)}
+.sec{border-top:1px solid var(--line);margin-top:22px;padding-top:20px}
+.summary{border-left:3px solid var(--ink);padding:2px 0 2px 12px;font-size:14px;color:var(--ink)}
+.summary .notes{color:var(--acc);margin-top:6px}
+.spk{display:flex;align-items:center;gap:10px;padding:5px 0;font-size:15px}
+.spk i{width:9px;height:9px;border-radius:2px;background:var(--ink);flex:none}
+.spk span{flex:1}
+.spk small{font-family:var(--mono);color:var(--mut);font-size:12px}
+.spk .ed{color:var(--mut);font-size:13px;padding:0 4px;opacity:.6}.spk .ed:hover{opacity:1}
+.spk input{flex:1;font:inherit;padding:2px 6px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink);min-width:0}
+.ch{display:grid;grid-template-columns:28px 1fr;gap:4px;padding:8px 6px;border-radius:6px;text-align:left;width:100%}
+.ch:hover{background:var(--tag)}
+.ch .n{font-family:var(--mono);color:var(--mut);font-size:12px;padding-top:3px}
+.ch .t{font-family:var(--serif);font-weight:700;font-size:15px}
+.ch .s{grid-column:2;font-size:12px;color:var(--mut);font-family:var(--mono)}
+/* main */
+main{overflow:auto;min-height:0;position:relative}
+.head{padding:28px 40px 14px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2}
+.head h1{font-family:var(--serif);font-size:34px;margin:0;line-height:1.2}
+.head p{margin:6px 0 14px;color:var(--mut);font-size:14px}
+.controls{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.seg{display:inline-flex;background:var(--tag);border-radius:8px;padding:3px}
+.seg button{padding:7px 16px;border-radius:6px;color:var(--mut);font-weight:600}
+.seg button.on{background:var(--ink);color:var(--bg)}
+.chip{font-size:13px;color:var(--mut);display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none}
+.list{padding:10px 40px 120px}
+.row{display:grid;grid-template-columns:28px 64px 56px 1fr;gap:12px;padding:9px 10px;border-radius:8px;align-items:start;position:relative}
+.row:hover{background:color-mix(in srgb,var(--hl) 55%,transparent)}
+.row.now{background:var(--hl);box-shadow:0 1px 0 var(--line)}
+.box{width:22px;height:22px;border:1.5px solid var(--faint);border-radius:4px;margin-top:2px;display:grid;place-items:center;font-size:14px;color:var(--bg)}
+.row.del .box{background:var(--mut);border-color:var(--mut)}
+.row.del .box::after{content:"✕"}
+.who{font-weight:600;font-size:14px;padding-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tm{font-family:var(--mono);font-size:13px;color:var(--faint);padding-top:2px}
+.tx{cursor:pointer}
+.row.del .tx{color:var(--mut);text-decoration:line-through;text-decoration-color:var(--faint)}
+.row.del .who{color:var(--mut)}
+.row.del::before{content:"";position:absolute;left:-12px;top:0;bottom:0;border-left:2px dashed var(--faint)}
+.row.del.first::before{top:10px}.row.del.last::before{bottom:10px}
+.tag{display:inline-flex;gap:6px;align-items:center;margin-left:8px;font-size:12px;background:var(--tag);color:var(--mut);padding:1px 8px;border-radius:4px;text-decoration:none;vertical-align:1px}
+.tag.ai{background:var(--acc-soft);color:var(--acc)}
+.tag button{color:var(--acc);font-weight:600;font-size:12px}
+.seam{font-size:12px;color:var(--acc);margin-left:8px}
+body.preview .row.del{display:none}
+body.preview .row::before{display:none}
+body.preview .box{visibility:hidden}
+body.onlydel .row:not(.del):not(.ctx){display:none}
+.empty{padding:60px 0;text-align:center;color:var(--mut)}
+/* player */
+.player{background:var(--bar);color:var(--bar-ink);display:flex;align-items:center;gap:18px;padding:0 20px}
+.player .t{font-family:var(--mono);font-size:15px;min-width:64px;font-variant-numeric:tabular-nums}
+.player .t.r{color:var(--bar-mut);text-align:right}
+.player input[type=range]{flex:1;accent-color:var(--bar-ink)}
+.player .play{border:1px solid var(--bar-ink);padding:7px 20px;border-radius:4px;font-weight:600;min-width:84px}
+.player .rate{color:var(--bar-mut);font-family:var(--mono);font-size:13px;min-width:40px}
+.player .mode{font-size:12px;color:var(--bar-mut);white-space:nowrap}
+/* dialogs */
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;place-items:center;z-index:10;padding:16px}
+.dlg.on{display:grid}
+.card{background:var(--panel);color:var(--ink);border-radius:12px;max-width:460px;width:100%;padding:24px 24px 20px;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+.card h2{font-family:var(--serif);margin:0 0 10px;font-size:22px}
+.card ul{padding-left:18px;margin:8px 0;color:var(--ink)}
+.card li{margin:4px 0}
+.card .acts{display:flex;gap:10px;justify-content:flex-end;margin-top:18px}
+.card .acts button{padding:8px 16px;border-radius:6px;border:1px solid var(--line)}
+.card .acts .pri{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+kbd{font-family:var(--mono);font-size:12px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 5px}
+@media (max-width:860px){
+  body{grid-template-rows:auto 1fr auto}
+  .top{flex-wrap:wrap;padding:10px 16px;gap:10px}
+  .top .saved{display:none}
+  .wrap{grid-template-columns:1fr;overflow:auto}
+  aside{border-right:0;border-bottom:1px solid var(--line);padding:18px 16px;overflow:visible}
+  aside .chs,aside .spks{display:none}
+  main{overflow:visible}
+  .head{padding:18px 16px 12px;position:static}
+  .head h1{font-size:26px}
+  .list{padding:8px 16px 40px}
+  .row{grid-template-columns:24px auto 1fr;gap:2px 10px;padding:8px 6px}
+  .row .who{grid-column:2}.row .tm{grid-column:3}
+  .row .tx{grid-column:2/4}
+  .row.del::before{left:-6px}
+  .player{flex-wrap:wrap;padding:10px 16px;gap:10px}
+  .player .mode{display:none}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <span class="brand">CutPost</span>
+  <span class="ep" id="ep"></span>
+  <span class="sp"></span>
+  <span class="saved" id="saved">自动保存：已保存</span>
+  <button class="help" id="helpBtn" title="怎么用">?</button>
+  <button class="done" id="doneBtn">完成审片</button>
+</header>
+
+<div class="wrap">
+  <aside>
+    <p class="lbl">时长</p>
+    <div class="dur"><span class="from" id="durFrom"></span><span class="arrow">→</span><span class="to" id="durTo"></span></div>
+    <div class="durnote" id="durNote"></div>
+
+    <div class="sec">
+      <p class="lbl">删减概要</p>
+      <div class="summary" id="summary"></div>
+    </div>
+    <div class="sec spks">
+      <p class="lbl">说话人（成品里）· 名字不对点 ✎ 改</p>
+      <div id="spks"></div>
+    </div>
+    <div class="sec chs" id="chWrap">
+      <p class="lbl">章节导航</p>
+      <div id="chs"></div>
+    </div>
+  </aside>
+
+  <main id="main">
+    <div class="head">
+      <h1 id="h1">逐句审片</h1>
+      <p id="sub">划掉的句子会被剪掉。点方框删掉或恢复（按住 Shift 可连选一段），点文字从那句开始播放。改动自动保存。</p>
+      <div class="controls">
+        <div class="seg">
+          <button id="mEdit" class="on">✎ 编辑</button>
+          <button id="mPrev">▶ 试听成品</button>
+        </div>
+        <label class="chip" id="onlyDelWrap"><input type="checkbox" id="onlyDel"> 只看要删的</label>
+        <label class="chip"><input type="checkbox" id="follow" checked> 播放时自动滚动</label>
+      </div>
+    </div>
+    <div class="list" id="list"></div>
+  </main>
+</div>
+
+<footer class="player">
+  <span class="t" id="cur">0:00</span>
+  <input type="range" id="seek" min="0" max="1000" value="0" aria-label="进度">
+  <span class="t r" id="tot">0:00</span>
+  <button class="play" id="play">播放</button>
+  <button class="rate" id="rate" title="播放速度">1.0×</button>
+  <span class="mode" id="modeTip">原始录音</span>
+</footer>
+<audio id="au" preload="metadata" src="/audio"></audio>
+
+<div class="dlg" id="help"><div class="card">
+  <h2>怎么审</h2>
+  <ul>
+    <li>划掉（灰色、带删除线）的句子会被剪掉；红色小标签是 AI 删它的理由。</li>
+    <li>点左边方框：删掉 / 恢复这一句。按住 <kbd>Shift</kbd> 再点另一个方框：中间整段一起改。</li>
+    <li>点红色标签里的“整段恢复”：一次恢复 AI 删的整段。</li>
+    <li>说话人名字标错了：左边“说话人”里点 ✎ 改，整期一起改。</li>
+    <li>点文字：从这句开始播放。</li>
+    <li>切到 <b>试听成品</b>：跳过删掉的部分连着播，听接缝自不自然。</li>
+    <li>快捷键：<kbd>空格</kbd> 播放/暂停，<kbd>←</kbd><kbd>→</kbd> 后退/前进 5 秒。</li>
+    <li>改动随时自动保存。审完点右上角 <b>完成审片</b>，CutPost 会自动出片、复核、写推文。</li>
+  </ul>
+  <div class="acts"><button class="pri" data-close>知道了</button></div>
+</div></div>
+
+<div class="dlg" id="confirm"><div class="card">
+  <h2>完成审片？</h2>
+  <p id="confirmTxt"></p>
+  <div class="acts"><button data-close>再看看</button><button class="pri" id="confirmGo">完成，开始出片</button></div>
+</div></div>
+
+<div class="dlg" id="finished"><div class="card">
+  <h2>已交给 CutPost</h2>
+  <p>正在出片、复核、写推文。可以关掉这个页面，回到 AI 助手那边看结果。</p>
+</div></div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const au = $("#au");
+let lastBox = -1, D, S = [], keep = [], mode = "edit", rows = [], intervals = [], dirty = false, saveTimer = null, finished = false;
+
+const fmt = t => { t = Math.max(0, t); const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = Math.floor(t % 60);
+  return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s).padStart(2, "0"); };
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+
+/* ---------- what the finished episode will contain ---------- */
+function computeIntervals() {
+  // same rule as the cutter: contiguous kept sentences become one stretch [first.start, last.end] (+ small pad)
+  intervals = []; let a = -1;
+  for (let i = 0; i <= S.length; i++) {
+    if (i < S.length && keep[i]) { if (a < 0) a = i; continue; }
+    if (a >= 0) { intervals.push({a, b: i - 1, s: Math.max(0, S[a].start - D.pad), e: Math.min(D.total, S[i - 1].end + D.pad)}); a = -1; }
+  }
+  let acc = 0; for (const iv of intervals) { iv.o = acc; acc += iv.e - iv.s; }
+  return acc;
+}
+function outLen() { return computeIntervals() * D.factor + D.intro; }
+function toOut(t) { for (const iv of intervals) { if (t < iv.s) return iv.o; if (t <= iv.e) return iv.o + t - iv.s; } return intervals.length ? intervals.at(-1).o + intervals.at(-1).e - intervals.at(-1).s : 0; }
+function fromOut(o) { for (const iv of intervals) { if (o <= iv.o + iv.e - iv.s) return iv.s + Math.max(0, o - iv.o); } return D.total; }
+
+/* ---------- sidebar ---------- */
+function sidebar() {
+  const len = outLen(), cut = D.total - computeIntervals();
+  $("#durFrom").textContent = fmt(D.total);
+  const to = $("#durTo"); to.textContent = fmt(len);
+  to.classList.toggle("over", len / 60 > D.target + 0.5);
+  $("#durNote").innerHTML = `删掉 <b>${fmt(cut)}</b> · 目标 <b>${D.target} 分钟</b>` + (D.intro > 1 ? ` · 含片头 ${fmt(D.intro)}` : "") +
+    (len / 60 > D.target + 0.5 ? `<br>比目标长 ${((len / 60) - D.target).toFixed(1)} 分钟` : "");
+  const nDel = keep.filter(k => !k).length, nAi = S.filter(s => !s.ai_keep).length, restored = S.filter((s, i) => !s.ai_keep && keep[i]).length,
+        added = S.filter((s, i) => s.ai_keep && !keep[i]).length;
+  $("#summary").innerHTML = `共 ${S.length} 句，现在删 ${nDel} 句。AI 原本建议删 ${nAi} 句` +
+    (restored || added ? `；你恢复了 ${restored} 句、另删了 ${added} 句` : "") + "。" +
+    (D.notes ? `<div class="notes">要重点听：${esc(D.notes)}</div>` : "");
+  const sp = {}; let all = 0;
+  S.forEach((s, i) => { if (!keep[i]) return; const d = s.end - s.start; sp[s.spk || "（未标）"] = (sp[s.spk || "（未标）"] || 0) + d; all += d; });
+  $("#spks").innerHTML = Object.entries(sp).sort((x, y) => y[1] - x[1]).map(([k, v]) =>
+    `<div class="spk" data-n="${esc(k)}"><i></i><span>${esc(k)}</span><button class="ed" title="改名字（整期都改）">✎</button><small>${Math.round(v / all * 100)}% · ${fmt(v)}</small></div>`).join("") || `<div class="durnote">全删了</div>`;
+}
+function chapters() {
+  if (!D.chapters.length) { $("#chWrap").style.display = "none"; return; }
+  $("#chs").innerHTML = D.chapters.map((c, k) => `<button class="ch" data-i="${c.from}"><span class="n">${String(k + 1).padStart(2, "0")}</span>
+    <span class="t">${esc(c.title)}</span><span class="s">${fmt(S[c.from].start)}</span></button>`).join("");
+  $("#chs").onclick = e => { const b = e.target.closest(".ch"); if (b) { const i = +b.dataset.i; rows[i].scrollIntoView({block: "center", behavior: "smooth"}); seekTo(S[i].start); } };
+}
+
+/* ---------- transcript ---------- */
+function render() {
+  const L = $("#list"); L.innerHTML = "";
+  const frag = document.createDocumentFragment();
+  rows = S.map((s, i) => {
+    const r = document.createElement("div"); r.className = "row"; r.dataset.i = i;
+    let tag = "";
+    if (s.head && !s.ai_keep) tag = `<span class="tag ai">AI 建议删${s.reason ? "：" + esc(s.reason) : ""} · <button data-g="${s.g}"></button></span>`;
+    r.innerHTML = `<button class="box" aria-label="删掉或恢复"></button><span class="who">${esc(s.spk || "")}</span><span class="tm"></span><span class="tx">${esc(s.text)}${tag}</span>`;
+    frag.appendChild(r); return r;
+  });
+  L.appendChild(frag);
+  L.onclick = e => {
+    const g = e.target.closest("[data-g]");
+    if (g) { e.stopPropagation(); toggleGroup(+g.dataset.g); return; }
+    const r = e.target.closest(".row"); if (!r) return; const i = +r.dataset.i;
+    if (e.target.closest(".box")) {
+      if (e.shiftKey && lastBox >= 0) {                 // Shift+点：把上次点的那句到这句，全部改成同一个状态
+        const a = Math.min(lastBox, i), b = Math.max(lastBox, i), v = keep[lastBox];
+        for (let k = a; k <= b; k++) keep[k] = v;
+      } else keep[i] = !keep[i];
+      lastBox = i; changed();
+    }
+    else if (e.target.closest(".tx")) { seekTo(S[i].start); au.play(); }
+  };
+  paint();
+}
+function toggleGroup(g) {
+  const idx = S.map((s, i) => s.g === g ? i : -1).filter(i => i >= 0);
+  const anyDel = idx.some(i => !keep[i]);
+  idx.forEach(i => keep[i] = anyDel);
+  changed();
+}
+function paint() {
+  computeIntervals();
+  rows.forEach((r, i) => {
+    const d = !keep[i];
+    r.classList.toggle("del", d);
+    r.classList.toggle("first", d && (i === 0 || keep[i - 1]));
+    r.classList.toggle("last", d && (i === S.length - 1 || keep[i + 1]));
+    r.classList.toggle("ctx", !d && ((i > 0 && !keep[i - 1]) || (i < S.length - 1 && !keep[i + 1])));
+    r.querySelector(".tm").textContent = mode === "preview" ? (d ? "" : fmt(toOut(S[i].start))) : fmt(S[i].start);
+    const btn = r.querySelector("[data-g]");
+    if (btn) { const g = +btn.dataset.g; btn.textContent = S.some((s, j) => s.g === g && !keep[j]) ? "整段恢复" : "整段删掉"; }
+  });
+  sidebar();
+  const anyDel = keep.some(k => !k);
+  if (!anyDel && $("#onlyDel").checked) { $("#onlyDel").checked = false; document.body.classList.remove("onlydel"); }
+}
+function changed() { dirty = true; paint(); updatePlayer(); scheduleSave(); }
+
+/* ---------- speaker rename ---------- */
+$("#spks").onclick = e => {
+  const b = e.target.closest(".ed"); if (!b) return;
+  const row = b.closest(".spk"), old = row.dataset.n, span = row.querySelector("span");
+  const inp = document.createElement("input"); inp.value = old === "（未标）" ? "" : old; span.replaceWith(inp); b.style.display = "none"; inp.focus(); inp.select();
+  let gone = false;
+  const finish = async ok => {
+    if (gone) return; gone = true;
+    const nu = inp.value.trim();
+    if (ok && nu && nu !== old) {
+      const r = await fetch("/rename", {method: "POST", body: JSON.stringify({old: old === "（未标）" ? "" : old, new: nu})});
+      if (r.ok) { S.forEach((s, i) => { if ((s.spk || "（未标）") === old) { s.spk = nu; rows[i].querySelector(".who").textContent = nu; } });
+        $("#saved").textContent = `已把“${old}”改成“${nu}”`; }
+      else $("#saved").textContent = "改名失败";
+    }
+    sidebar();
+  };
+  inp.onkeydown = ev => { if (ev.key === "Enter") finish(true); if (ev.key === "Escape") finish(false); };
+  inp.onblur = () => finish(true);
+};
+
+/* ---------- saving ---------- */
+function scheduleSave() { $("#saved").textContent = "自动保存：有改动…"; clearTimeout(saveTimer); saveTimer = setTimeout(() => save(false), 700); }
+async function save(done) {
+  clearTimeout(saveTimer);
+  try {
+    const r = await fetch(done ? "/done" : "/save", {method: "POST", body: JSON.stringify({sent_keep: keep})});
+    if (!r.ok) throw new Error((await r.json()).error || r.status);
+    dirty = false;
+    $("#saved").textContent = "自动保存：已保存 " + (d => String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"))(new Date());
+    return true;
+  } catch (err) {
+    $("#saved").textContent = "保存失败（" + err.message + "），CutPost 还开着吗？";
+    return false;
+  }
+}
+window.addEventListener("beforeunload", e => { if (dirty && !finished) { save(false); e.preventDefault(); e.returnValue = ""; } });
+
+/* ---------- player ---------- */
+let seeking = false;
+function seekTo(t) { au.currentTime = Math.max(0, Math.min(D.total, t)); updatePlayer(); }
+function updatePlayer() {
+  const t = au.currentTime || 0;
+  if (mode === "preview") {
+    const total = outLen() - D.intro;
+    $("#cur").textContent = fmt(toOut(t)); $("#tot").textContent = fmt(total);
+    if (!seeking) $("#seek").value = total ? toOut(t) / total * 1000 : 0;
+  } else {
+    $("#cur").textContent = fmt(t); $("#tot").textContent = fmt(D.total);
+    if (!seeking) $("#seek").value = t / D.total * 1000;
+  }
+  highlight(t);
+}
+let lastNow = -1;
+function highlight(t) {
+  let lo = 0, hi = S.length - 1, k = -1;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (S[m].start <= t) { k = m; lo = m + 1; } else hi = m - 1; }
+  if (k === lastNow) return;
+  if (lastNow >= 0 && rows[lastNow]) rows[lastNow].classList.remove("now");
+  lastNow = k;
+  if (k >= 0) { rows[k].classList.add("now"); if (!au.paused && $("#follow").checked) rows[k].scrollIntoView({block: "center", behavior: "smooth"}); }
+}
+function tick() {
+  if (!au.paused && mode === "preview") {
+    const t = au.currentTime;
+    const iv = intervals.find(v => t < v.e);
+    if (!iv) { au.pause(); }
+    else if (t < iv.s - 0.02) { au.currentTime = iv.s; }            // jump over a cut
+  }
+  updatePlayer();
+  requestAnimationFrame(tick);
+}
+$("#play").onclick = () => au.paused ? au.play() : au.pause();
+au.onplay = () => { $("#play").textContent = "暂停"; if (mode === "preview") { computeIntervals(); const iv = intervals.find(v => au.currentTime < v.e); if (iv && au.currentTime < iv.s) au.currentTime = iv.s; } };
+au.onpause = () => $("#play").textContent = "播放";
+const RATES = [1, 1.25, 1.5, 2];
+$("#rate").onclick = () => { const r = RATES[(RATES.indexOf(au.playbackRate) + 1) % RATES.length] || 1; au.playbackRate = r; $("#rate").textContent = r.toFixed(r % 1 ? 2 : 1) + "×"; };
+$("#seek").oninput = () => { seeking = true; const f = $("#seek").value / 1000;
+  const t = mode === "preview" ? fromOut(f * (outLen() - D.intro)) : f * D.total; au.currentTime = t; $("#cur").textContent = fmt(mode === "preview" ? toOut(t) : t); };
+$("#seek").onchange = () => { seeking = false; updatePlayer(); };
+document.addEventListener("keydown", e => {
+  if (e.target.matches("input,textarea") || e.ctrlKey || e.metaKey) return;
+  if (e.code === "Space") { e.preventDefault(); au.paused ? au.play() : au.pause(); }
+  else if (e.key === "ArrowLeft") { seekTo(au.currentTime - 5); }
+  else if (e.key === "ArrowRight") { seekTo(au.currentTime + 5); }
+});
+
+/* ---------- modes ---------- */
+function setMode(m) {
+  mode = m;
+  document.body.classList.toggle("preview", m === "preview");
+  $("#mEdit").classList.toggle("on", m === "edit"); $("#mPrev").classList.toggle("on", m === "preview");
+  $("#onlyDelWrap").style.display = m === "edit" ? "" : "none";
+  if (m === "preview") { document.body.classList.remove("onlydel"); $("#onlyDel").checked = false; }
+  $("#modeTip").textContent = m === "preview" ? "成品效果（跳过删掉的）" : "原始录音";
+  $("#sub").textContent = m === "preview"
+    ? "这是剪完后的样子：删掉的句子已隐藏，播放时自动跳过。时间是成品里的时间（片头另加）。"
+    : "划掉的句子会被剪掉。点方框删掉或恢复（按住 Shift 可连选一段），点文字从那句开始播放。改动自动保存。";
+  paint(); updatePlayer();
+}
+$("#mEdit").onclick = () => setMode("edit");
+$("#mPrev").onclick = () => setMode("preview");
+$("#onlyDel").onchange = e => document.body.classList.toggle("onlydel", e.target.checked);
+
+/* ---------- dialogs ---------- */
+document.querySelectorAll(".dlg").forEach(d => d.addEventListener("click", e => { if (e.target === d || e.target.closest("[data-close]")) d.classList.remove("on"); }));
+$("#helpBtn").onclick = () => $("#help").classList.add("on");
+$("#doneBtn").onclick = () => {
+  const len = outLen() / 60;
+  $("#confirmTxt").textContent = `成品大约 ${len.toFixed(1)} 分钟（目标 ${D.target} 分钟）。确认后 CutPost 会自动出片、复核、写推文。之后还想改，可以让 AI 助手重新打开审片页。`;
+  $("#confirm").classList.add("on");
+};
+$("#confirmGo").onclick = async () => {
+  $("#confirmGo").disabled = true;
+  if (await save(true)) { finished = true; au.pause(); $("#confirm").classList.remove("on"); $("#finished").classList.add("on"); }
+  $("#confirmGo").disabled = false;
+};
+
+/* ---------- start ---------- */
+fetch("/data").then(r => r.json()).then(d => {
+  D = d; S = d.sentences; keep = S.map(s => s.keep);
+  $("#ep").textContent = [d.title, "审片"].filter(Boolean).join(" · ");
+  document.title = (d.title ? d.title + " · " : "") + "CutPost 审片";
+  if (!S.length) { $("#list").innerHTML = `<div class="empty">没有句子可审</div>`; return; }
+  render(); chapters(); updatePlayer(); requestAnimationFrame(tick);
+  try { if (!localStorage.getItem("cutpost.helpSeen")) { $("#help").classList.add("on"); localStorage.setItem("cutpost.helpSeen", "1"); } } catch (e) {}
+}).catch(() => { $("#list").innerHTML = `<div class="empty">读不到数据。CutPost 还开着吗？回到 AI 助手那边重新打开审片页。</div>`; });
+</script>
+</body>
+</html>
