@@ -356,8 +356,8 @@ function seekTo(t) { au.currentTime = Math.max(0, Math.min(D.total, t)); updateP
 function updatePlayer() {
   const t = au.currentTime || 0;
   if (mode === "preview") {
-    const total = outLen() - D.intro;
-    $("#cur").textContent = fmt(toOut(t)); $("#tot").textContent = fmt(total);
+    const total = computeIntervals();                  // 播放器按真实拼接长度走；侧栏的预估另算停顿压缩和片头
+    $("#cur").textContent = fmt(Math.min(toOut(t), total)); $("#tot").textContent = fmt(total);
     if (!seeking) $("#seek").value = total ? toOut(t) / total * 1000 : 0;
   } else {
     $("#cur").textContent = fmt(t); $("#tot").textContent = fmt(D.total);
@@ -390,7 +390,7 @@ au.onpause = () => $("#play").textContent = "播放";
 const RATES = [1, 1.25, 1.5, 2];
 $("#rate").onclick = () => { const r = RATES[(RATES.indexOf(au.playbackRate) + 1) % RATES.length] || 1; au.playbackRate = r; $("#rate").textContent = r.toFixed(r % 1 ? 2 : 1) + "×"; };
 $("#seek").oninput = () => { seeking = true; const f = $("#seek").value / 1000;
-  const t = mode === "preview" ? fromOut(f * (outLen() - D.intro)) : f * D.total; au.currentTime = t; $("#cur").textContent = fmt(mode === "preview" ? toOut(t) : t); };
+  const t = mode === "preview" ? fromOut(f * computeIntervals()) : f * D.total; au.currentTime = t; $("#cur").textContent = fmt(mode === "preview" ? toOut(t) : t); };
 $("#seek").onchange = () => { seeking = false; updatePlayer(); };
 document.addEventListener("keydown", e => {
   if (e.target.matches("input,textarea") || e.ctrlKey || e.metaKey) return;
