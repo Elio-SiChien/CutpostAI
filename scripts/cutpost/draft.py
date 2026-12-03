@@ -97,8 +97,11 @@ def ask_json(prompt, temperature=0.5):
     except urllib.error.HTTPError as e:
         hint = {401: 'Key 不对或已失效', 402: '账户余额不足', 429: '请求太频繁或额度用完'}.get(e.code, '')
         sys.exit(f'大模型接口报错 HTTP {e.code} {hint}（{base}，模型 {model}）')
-    except urllib.error.URLError as e:
-        sys.exit(f'连不上大模型接口 {base}：{e.reason}。检查网络，或 .env 里的 CUTPOST_LLM_BASE_URL')
+    except (urllib.error.URLError, OSError) as e:
+        reason = getattr(e, 'reason', e)
+        if cfg.net_blocked(reason):
+            sys.exit(cfg.net_blocked_msg(f'大模型接口 {base}', reason))
+        sys.exit(f'连不上大模型接口 {base}：{reason}。检查网络，或 .env 里的 CUTPOST_LLM_BASE_URL')
     text = data['choices'][0]['message']['content']
     try:
         return json.loads(text)

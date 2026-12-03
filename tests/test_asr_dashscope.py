@@ -2,13 +2,17 @@
 说话人换成名字。不需要 Key、不联网；需要 ffmpeg。
 Run:  python -m unittest discover -s tests -v
 """
+import io
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
 import threading
 import unittest
+import urllib.error
+from contextlib import redirect_stdout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
@@ -157,6 +161,137 @@ class DashScopeBackend(unittest.TestCase):
                 self.assertRaises(SystemExit) as cm:
             transcribe.backend()
         self.assertIn("bailian.console.aliyun.com", str(cm.exception))
+
+
+class DashScopeDoctor(unittest.TestCase):
+    def run_doctor(self, *args, key="ds-key", backend="dashscope"):
+        from cutpost.__main__ import main
+
+        output = io.StringIO()
+        with mock.patch.object(config, "ASR", backend), \
+                mock.patch.object(config, "DASHSCOPE_BASE", "https://dashscope.example/api/v1"), \
+                mock.patch.object(config, "DASHSCOPE_ASR_MODEL", "paraformer-v2"), \
+                mock.patch.object(config, "dashscope_key", return_value=key), \
+                mock.patch.object(config, "asr_api", return_value=("asr-key", "https://asr.example", "asr-model")), \
+                mock.patch.object(config, "llm", return_value=("ds-key", "https://dashscope.example", "qwen-max")), \
+                mock.patch.object(config, "ffmpeg", return_value="ffmpeg"), \
+                redirect_stdout(output), self.assertRaises(SystemExit) as result:
+            main(["doctor", *args])
+        return result.exception.code, output.getvalue()
+
+    @mock.patch("urllib.request.urlopen")
+    def test_offline_doctor_does_not_claim_connectivity_or_use_network(self, urlopen):
+        code, output = self.run_doctor("--offline")
+        self.assertEqual(code, 0)
+        self.assertIn("本地配置检查通过", output)
+        self.assertNotIn("百炼上传授权通过", output)
+        urlopen.assert_not_called()
+
+    @mock.patch("urllib.request.urlopen")
+    def test_online_doctor_checks_policy_without_uploading_audio(self, urlopen):
+        response = {"data": {"upload_host": "https://oss.example", "signature": "test-secret"}}
+        urlopen.return_value.__enter__.return_value = io.BytesIO(json.dumps(response).encode())
+        code, output = self.run_doctor("--online")
+        self.assertEqual(code, 0)
+        self.assertIn("百炼上传授权通过", output)
+        self.assertNotIn("test-secret", output)
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.get_method(), "GET")
+        self.assertEqual(request.full_url, "https://dashscope.example/api/v1/uploads?action=getPolicy&model=paraformer-v2")
+        self.assertIsNone(request.data)
+        urlopen.assert_called_once()
+
+    @mock.patch("urllib.request.urlopen")
+    def test_online_doctor_reports_dns_error_before_http(self, urlopen):
+        urlopen.side_effect = urllib.error.URLError(socket.gaierror(11001, "getaddrinfo failed"))
+        code, output = self.run_doctor("--online")
+        self.assertEqual(code, 1)
+        self.assertIn("DNS 解析失败", output)
+        self.assertIn("未收到 HTTP 响应", output)
+        self.assertIn(config.NET_BLOCKED_MARK, output)
+        self.assertNotIn("可以开始剪", output)
+        urlopen.assert_called_once()
+
+    @mock.patch("urllib.request.urlopen")
+    def test_online_doctor_distinguishes_authentication_error(self, urlopen):
+        urlopen.side_effect = urllib.error.HTTPError("https://dashscope.example", 401, "Unauthorized", {},
+                                                    io.BytesIO(b'{"code":"InvalidApiKey"}'))
+        code, output = self.run_doctor("--online")
+        self.assertEqual(code, 1)
+        self.assertIn("HTTP 401", output)
+        self.assertIn("接入地域", output)
+        self.assertNotIn("DNS 解析失败", output)
+
+    @mock.patch("urllib.request.urlopen")
+    def test_online_doctor_does_not_request_policy_when_key_is_missing(self, urlopen):
+        code, output = self.run_doctor("--online", key=None)
+        self.assertEqual(code, 1)
+        self.assertIn("DASHSCOPE_API_KEY", output)
+        urlopen.assert_not_called()
+
+    @mock.patch("urllib.request.urlopen")
+    def test_doctor_checks_online_by_default(self, urlopen):
+        response = {"data": {"upload_host": "https://oss.example"}}
+        urlopen.return_value.__enter__.return_value = io.BytesIO(json.dumps(response).encode())
+        code, output = self.run_doctor()
+        self.assertEqual(code, 0)
+        self.assertIn("百炼上传授权通过", output)
+        self.assertIn("可以开始剪", output)
+
+    @mock.patch("urllib.request.urlopen")
+    def test_doctor_explains_windows_sandbox_10013(self, urlopen):
+        err = PermissionError(10013, "以一种访问权限不允许的方式做了一个访问套接字的尝试。")
+        urlopen.side_effect = urllib.error.URLError(err)
+        code, output = self.run_doctor()
+        self.assertEqual(code, 1)
+        self.assertIn(config.NET_BLOCKED_MARK, output)
+        self.assertIn("不要装本机 whisper", output)
+        urlopen.assert_called_once()           # 网络被拦时不白白重试、不等
+
+    @mock.patch("urllib.request.urlopen")
+    def test_other_backend_doctor_does_not_touch_dashscope(self, urlopen):
+        code, output = self.run_doctor(backend="openai")
+        self.assertEqual(code, 0)
+        urlopen.assert_not_called()
+
+
+class NetworkBlocked(unittest.TestCase):
+    def test_detects_sandbox_errors(self):
+        for r in (socket.gaierror(11001, "getaddrinfo failed"), PermissionError(10013, "x"),
+                  "[WinError 10013] 以一种访问权限不允许的方式", "[Errno -3] Temporary failure in name resolution"):
+            self.assertTrue(config.net_blocked(r), r)
+        self.assertFalse(config.net_blocked("timed out"))
+
+    @mock.patch("time.sleep")
+    @mock.patch("urllib.request.urlopen")
+    def test_ds_req_fails_fast_without_retry(self, urlopen, sleep):
+        urlopen.side_effect = urllib.error.URLError(socket.gaierror(11001, "getaddrinfo failed"))
+        with self.assertRaises(RuntimeError) as cm:
+            transcribe._ds_req("GET", "https://dashscope.aliyuncs.com/api/v1/x", "k")
+        self.assertIn(config.NET_BLOCKED_MARK, str(cm.exception))
+        urlopen.assert_called_once(); sleep.assert_not_called()
+
+    @mock.patch("urllib.request.urlopen")
+    def test_run_stops_before_asking_questions(self, urlopen):
+        from pcut import cli
+        urlopen.side_effect = urllib.error.URLError(socket.gaierror(11001, "getaddrinfo failed"))
+        ep = Path(tempfile.mkdtemp())
+        a = cli.argparse.Namespace(episode=str(ep))
+        with mock.patch.object(config, "ASR", "dashscope"), \
+                mock.patch.object(config, "dashscope_key", return_value="ds-key"), \
+                mock.patch.object(cli, "cmd_new", side_effect=AssertionError("不该开始问问题")), \
+                self.assertRaises(SystemExit) as cm:
+            cli.cmd_run(a)
+        self.assertIn(config.NET_BLOCKED_MARK, str(cm.exception.code))
+
+    @mock.patch("urllib.request.urlopen")
+    def test_draft_llm_blocked_message(self, urlopen):
+        from cutpost import draft
+        urlopen.side_effect = urllib.error.URLError(PermissionError(10013, "x"))
+        with mock.patch.object(config, "llm", return_value=("k", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-max")), \
+                self.assertRaises(SystemExit) as cm:
+            draft.ask_json("hi")
+        self.assertIn(config.NET_BLOCKED_MARK, str(cm.exception.code))
 
 
 class EnvFiles(unittest.TestCase):

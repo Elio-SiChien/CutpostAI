@@ -30,9 +30,14 @@ description: CutPost AI——AI 剪播客 + 自动出公众号推文。用户说
 
 ## 2. 剪辑（先跑 `cutpost doctor`）
 这里的 `cutpost` 指 `<SKILL_DIR>/cutpost.bat`（Windows）或 `python <SKILL_DIR>/scripts/run.py`。
-**在用户自己的电脑上跑**（本机的 Claude Code / Codex）。云端沙盒一般连不上阿里云百炼，会报“连不上”，那不是 Key 的问题。
+**在用户自己的电脑上跑**（本机的 Codex / Claude Code）。
 
-0. 先跑 `cutpost doctor`。转写和大模型都用**阿里云百炼 API Key**（一个 Key 两用），不需要装 Python 包、不下载模型，只要 Python + ffmpeg。
+**联网（Codex 必读）**：CutPost 要连阿里云百炼。Codex 默认沙箱不让命令联网，会报 `【网络被拦住了】` / `DNS 解析失败` / `getaddrinfo failed` / `WinError 10013`。
+这不是 Key、代码或网络坏了。**凡是 `doctor`、`cut`、`run`、`transcribe`、`propose`、`verify`、`draft` 这些命令，都用“有网络权限 / 沙箱外运行（escalated）”的方式跑**；已经报了就原样提权重跑，让用户点允许。
+用户想以后不再被问：征得同意后在 `~/.codex/config.toml` 加 `[sandbox_workspace_write]` + `network_access = true`，请用户重开 Codex。
+**绝不**因为连不上就改装 faster-whisper、下载模型、改 `CUTPOST_ASR`、改代码或跑测试。
+
+0. 先跑 `cutpost doctor`（会真的连一下百炼，只拿上传授权，不上传录音）。转写和大模型都用**阿里云百炼 API Key**（一个 Key 两用），不需要装 Python 包、不下载模型，只要 Python + ffmpeg。
    - 没有 Key：告诉用户到 https://bailian.console.aliyun.com 开通百炼 →「API-KEY」→ 创建并复制；拿到后运行 `cutpost set-key <Key>`（写进 `~/.cutpost/.env`），或让用户自己用记事本填进 CutPost 文件夹的 `.env`。
    - 不要去装 faster-whisper、下载模型、换 pip 镜像——那是可选的“本机转写”，只有用户明确要求录音不出电脑时才让用户双击 `安装.bat` 选“装本机转写”。
    - 缺 ffmpeg：让用户运行 `winget install Gyan.FFmpeg`。
@@ -46,7 +51,7 @@ description: CutPost AI——AI 剪播客 + 自动出公众号推文。用户说
 ## 3. 生成公众号推文
 1. 有文字稿就能做（剪辑产出的，或用户给的 txt/md）。
 2. 运行 `cutpost draft "<本期文件夹>"`（文字稿不在默认位置就加 `--transcript <文件>`）。它调大模型写 `article_draft.json` 和 `推文草稿.md`，金句自动核对原文。
-   没有 Key 或没联网时，退回旧办法：读 `<SKILL_DIR>/prompts/article_draft.md`，由你按要求写 `article_draft.json`。
+   没有 Key 时（不是网络被拦——网络被拦就提权重跑），退回旧办法：读 `<SKILL_DIR>/prompts/article_draft.md`，由你按要求写 `article_draft.json`。
 3. 需要 `episode.json`（第 1 节问用户后写）。有了就运行 `cutpost article "<本期文件夹>"`；报错就按报错改 JSON 再跑。
 4. 告诉用户（只说这些，不要贴命令）：
    - 打开 `article.html`，点「复制正文」，到公众号编辑器里粘贴

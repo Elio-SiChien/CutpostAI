@@ -1,0 +1,5 @@
+# CutPost AI 要连阿里云百炼（转写 + 写稿）。Codex 默认的 workspace-write 沙箱不让命令联网，
+# 会报 “DNS 解析失败 / getaddrinfo failed / WinError 10013”。在 CutPost 文件夹里打开 Codex 并选“信任这个文件夹”后，这里的设置生效。
+# 从别的文件夹调用 cutpost 技能时这份不生效：把下面两行加进 ~/.codex/config.toml，或 Codex 询问时点允许。
+[sandbox_workspace_write]
+network_access = true

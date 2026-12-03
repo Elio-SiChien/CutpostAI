@@ -7,7 +7,8 @@ import sys
 from . import config
 
 
-def main() -> int:
+def main(online: bool = True) -> int:
+    """online=True（默认）时实际连一下百炼、拿上传授权（不上传录音），沙箱不让联网会在这里就暴露。"""
     rows, bad = [], 0
 
     def check(name, ok, fix, required=True):
@@ -19,7 +20,20 @@ def main() -> int:
     check("ffmpeg", bool(config.ffmpeg()), "运行 winget install Gyan.FFmpeg，或设置 PCUT_FFMPEG=ffmpeg.exe 路径")
     b = config.asr_backend()
     if b == "dashscope":
-        rows.append(("✅", f"转写：阿里云百炼 {config.DASHSCOPE_ASR_MODEL}（Key 已填；带字级时间戳和说话人区分）", ""))
+        key = config.dashscope_key()
+        model = config.DASHSCOPE_ASR_MODEL
+        check(f"转写：阿里云百炼 {model}（检查 Key 配置）", bool(key), "在 .env 填 DASHSCOPE_API_KEY=你的Key")
+        if online and key:
+            from .transcribe import _ds_upload_policy
+
+            try:
+                _ds_upload_policy(key, model, timeout=10, attempts=1)
+            except RuntimeError as exc:
+                check("百炼上传授权", False, str(exc))
+            except (OSError, ValueError):
+                check("百炼上传授权", False, "连接超时或接口响应无效。检查网络、代理和百炼接入地址后重试。")
+            else:
+                check("百炼上传授权通过（未上传录音）", True, "")
     elif b == "openai":
         akey, abase, amodel = config.asr_api()
         check(f"转写：兼容 OpenAI 的语音 API（{amodel} @ {abase}）", bool(akey),
@@ -49,5 +63,10 @@ def main() -> int:
               "没有也能跑，CPU 转写 1 小时录音约 50–60 分钟", required=False)
     for mark, name, fix in rows:
         print(f"{mark} {name}" + (f"\n     → {fix}" if fix else ""))
-    print("\n可以开始剪了。" if not bad else f"\n还有 {bad} 项必须先解决。")
+    if bad:
+        print(f"\n还有 {bad} 项必须先解决。")
+    elif b == "dashscope" and not online:
+        print("\n本地配置检查通过（没有联网验证）。去掉 --offline 再跑一次 doctor，确认真能连上百炼。")
+    else:
+        print("\n可以开始剪了。")
     return 1 if bad else 0

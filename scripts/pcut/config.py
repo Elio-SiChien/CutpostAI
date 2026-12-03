@@ -35,6 +35,29 @@ def _load_env_files() -> dict:
     return vals
 
 
+NET_BLOCKED_MARK = "【网络被拦住了】"
+
+
+def net_blocked(reason) -> bool:
+    """DNS 解析失败 / Windows 10013（套接字被禁止）/ 连接被拒——多半是 AI 工具的沙箱不让联网，不是 Key 或代码的问题。"""
+    import socket
+    if isinstance(reason, (socket.gaierror, PermissionError, ConnectionRefusedError)):
+        return True
+    s = str(reason)
+    return any(x in s for x in ("getaddrinfo", "10013", "11001", "11004", "Name or service not known",
+                                "Temporary failure in name resolution", "nodename nor servname",
+                                "Network is unreachable", "Operation not permitted", "10051", "10065"))
+
+
+def net_blocked_msg(what: str, reason) -> str:
+    return (f"{NET_BLOCKED_MARK}连不上{what}（{reason}）。\n"
+            "  这台电脑没把网络开放给这条命令——在 Codex 等 AI 工具里，多半是沙箱默认不让联网，不是 Key 或代码的问题。\n"
+            "  给 AI 助手：用“有网络权限 / 提权（escalated）”的方式原样重跑这一条命令；"
+            "不要改代码、不要装本机 whisper、不要换别的转写方式。\n"
+            "  给用户：Codex 问“是否允许这条命令联网 / 在沙箱外运行”时点允许（可选“本次会话都允许”）。"
+            "一劳永逸的办法见 README“在 Codex 里用”。")
+
+
 _ENV = _load_env_files()
 # .env 里写的模型下载镜像要真正进环境变量，huggingface / modelscope 才认（国内可写 HF_ENDPOINT=https://hf-mirror.com）
 for _k in ("HF_ENDPOINT", "MODELSCOPE_CACHE", "HF_HOME"):

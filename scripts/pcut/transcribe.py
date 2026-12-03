@@ -105,6 +105,8 @@ def _api_chunk(path: Path, prompt: str, key: str, base: str, model: str) -> dict
                 time.sleep(20 * (attempt + 1)); continue
             raise RuntimeError(f"语音 API 报错 HTTP {e.code} {hint}（{base}，模型 {model}）") from None
         except urllib.error.URLError as e:
+            if config.net_blocked(e.reason):
+                raise RuntimeError(config.net_blocked_msg(f"语音 API {base}", e.reason)) from None
             if attempt < 2:
                 time.sleep(10); continue
             raise RuntimeError(f"连不上语音 API {base}：{e.reason}") from None
@@ -145,16 +147,18 @@ POLL_SEC = 5
 
 
 def _ds_req(method: str, url: str, key: str | None = None, body: dict | None = None, headers: dict | None = None,
-            raw: bool = False, timeout: int = 120):
+            raw: bool = False, timeout: int = 120, attempts: int = 3):
+    import socket
     import urllib.error
     import urllib.request
+    from urllib.parse import urlsplit
     h = dict(headers or {})
     if key:
         h["Authorization"] = "Bearer " + key
     data = None
     if body is not None:
         data = json.dumps(body).encode("utf-8"); h["Content-Type"] = "application/json"
-    for attempt in range(3):
+    for attempt in range(attempts):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=h, method=method),
                                         timeout=timeout) as r:
@@ -162,16 +166,30 @@ def _ds_req(method: str, url: str, key: str | None = None, body: dict | None = N
             return b if raw else json.loads(b.decode("utf-8"))
         except urllib.error.HTTPError as e:
             msg = e.read().decode("utf-8", "replace")[:300]
-            if e.code in (429, 500, 502, 503, 504) and attempt < 2:
+            if e.code in (429, 500, 502, 503, 504) and attempt + 1 < attempts:
                 time.sleep(10 * (attempt + 1)); continue
-            hint = {400: "请求参数不对", 401: "Key 不对或已失效", 403: "没有开通这个模型或没有权限",
+            hint = {400: "请求参数不对", 401: "Key 不对、已失效或与接入地域不匹配", 403: "没有开通这个模型或没有权限",
                     429: "请求太频繁或额度用完"}.get(e.code, "")
             raise RuntimeError(f"阿里云百炼报错 HTTP {e.code} {hint}：{msg}") from None
-        except urllib.error.URLError as e:
-            if attempt < 2:
+        except (urllib.error.URLError, OSError) as e:
+            reason = getattr(e, "reason", e)
+            host = urlsplit(url).hostname
+            if config.net_blocked(reason):         # 沙箱/断网：重试没用，立刻说清楚
+                dns = "DNS 解析失败，未收到 HTTP 响应。" if isinstance(reason, socket.gaierror) else ""
+                raise RuntimeError(dns + config.net_blocked_msg(f"阿里云百炼 {host}", reason)) from None
+            if attempt + 1 < attempts:
                 time.sleep(5); continue
-            raise RuntimeError(f"连不上阿里云百炼（{e.reason}），检查网络") from None
-    raise RuntimeError("阿里云百炼重试 3 次仍失败")
+            raise RuntimeError(f"连不上阿里云百炼 {host}（{reason}），检查网络或代理") from None
+    raise RuntimeError(f"阿里云百炼尝试 {attempts} 次仍失败")
+
+
+def _ds_upload_policy(key: str, model: str, *, timeout: int = 120, attempts: int = 3) -> dict:
+    result = _ds_req("GET", f"{config.DASHSCOPE_BASE}/uploads?action=getPolicy&model={model}", key,
+                     timeout=timeout, attempts=attempts)
+    policy = result.get("data") if isinstance(result, dict) else None
+    if not isinstance(policy, dict) or not policy.get("upload_host"):
+        raise RuntimeError("百炼接口未返回有效的上传授权。请核对接入地址和转写模型。")
+    return policy
 
 
 def _ds_upload(path: Path, key: str, model: str) -> str:
@@ -179,20 +197,24 @@ def _ds_upload(path: Path, key: str, model: str) -> str:
     import urllib.error
     import urllib.request
     import uuid
-    pol = _ds_req("GET", f"{config.DASHSCOPE_BASE}/uploads?action=getPolicy&model={model}", key)["data"]
+    pol = _ds_upload_policy(key, model)
     obj = f'{pol["upload_dir"]}/{uuid.uuid4().hex}{path.suffix}'
     fields = [("OSSAccessKeyId", pol["oss_access_key_id"]), ("policy", pol["policy"]), ("Signature", pol["signature"]),
               ("key", obj), ("x-oss-object-acl", pol["x_oss_object_acl"]),
               ("x-oss-forbid-overwrite", pol["x_oss_forbid_overwrite"]), ("success_action_status", "200")]
     body, ctype = _multipart(fields, path.name, path.read_bytes())
+    print(f"  上传录音到阿里云百炼临时存储（{path.stat().st_size / 1e6:.1f} MB，48 小时后自动删除）…", flush=True)
     try:
         with urllib.request.urlopen(urllib.request.Request(pol["upload_host"], data=body, method="POST",
                                                            headers={"Content-Type": ctype}), timeout=900) as r:
             r.read()
     except urllib.error.HTTPError as e:
         raise RuntimeError(f"上传录音到百炼临时存储失败 HTTP {e.code}") from None
-    except urllib.error.URLError as e:
-        raise RuntimeError(f"上传录音到百炼临时存储失败（{e.reason}）") from None
+    except (urllib.error.URLError, OSError) as e:
+        reason = getattr(e, "reason", e)
+        if config.net_blocked(reason):
+            raise RuntimeError(config.net_blocked_msg("百炼临时存储（上传录音）", reason)) from None
+        raise RuntimeError(f"上传录音到百炼临时存储失败（{reason}）") from None
     return "oss://" + obj
 
 
@@ -203,7 +225,7 @@ def _run_dashscope(work: Path, n_speakers: int):
     mp3 = work / "asr_upload.mp3"
     subprocess.run([config.ffmpeg(), "-y", "-v", "error", "-i", str(work / "audio16k.wav"), "-ac", "1", "-ar", "16000",
                     "-b:a", "32k", str(mp3)], check=True)
-    print(f"  上传录音到阿里云百炼临时存储（{mp3.stat().st_size / 1e6:.1f} MB，48 小时后自动删除）…", flush=True)
+    print("  申请阿里云百炼临时存储上传授权…", flush=True)
     url = _ds_upload(mp3, key, model)
     params = {"diarization_enabled": True, "timestamp_alignment_enabled": True, "language_hints": ["zh", "en"]}
     if n_speakers >= 2:

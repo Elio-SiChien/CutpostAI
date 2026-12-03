@@ -34,7 +34,7 @@
 
 > **Key 只放在 `.env`**：它只在你电脑上，已被 `.gitignore` 排除，不会被提交。不要把 Key 写进别的文件、发到群里。
 
-随时可以运行 `cutpost.bat doctor` 自检。没填 Key 时，它和剪辑命令都会直接告诉你去哪里拿、填在哪里。
+装好后可以自己检查一遍：在 CutPost 文件夹的地址栏输入 `powershell` 回车，运行 `.\cutpost.bat doctor`。它会真的连一下百炼（只拿上传授权，不上传录音），全部 ✅ 就能拖录音开始剪。
 
 ### 转写用哪个
 
@@ -108,9 +108,27 @@
 
 自带两个模板：`shows/hydro90`（示范节目，三个栏目）、`shows/demo`（最简）。做自己的：复制 `shows/hydro90` → 改 `show.json` 的节目名和栏目 → 用你已发布的一篇推文生成模板。详见 [docs/make-a-template.md](docs/make-a-template.md)。登记：`.\cutpost.bat show add 我的节目 D:\我的节目模板`。
 
-## 五、在 Claude Code / Codex 里用（可选）
+## 五、在 Codex / Claude Code 里用
 
-这个文件夹也是一个技能包。在 Claude Code 或 Codex 里说“安装这个 skill：<CutPost 文件夹路径>”，之后说“用 cutpost 剪这期”“用 cutpost 做这期推文”即可，AI 会替你跑上面的命令。说明见 `SKILL.md`。
+这个文件夹也是一个技能包。在 Codex 或 Claude Code 里说“安装这个 skill：<CutPost 文件夹路径>”，之后说“用 cutpost 剪这期”“用 cutpost 做这期推文”即可，AI 会替你跑命令。说明见 `SKILL.md`。
+
+### Codex 用户必看：让它能联网
+
+CutPost 要连阿里云百炼（转写、写稿都在百炼上）。**Codex 默认把命令关在不能联网的“沙箱”里**，所以第一次会看到 `【网络被拦住了】`、`DNS 解析失败`、`getaddrinfo failed`、`WinError 10013` 这类字样——这**不是** Key 坏了，也**不是**代码有问题，更不需要装本机 whisper。
+
+二选一：
+
+1. **每次点允许（最简单）**：Codex 问“是否允许运行这条命令 / 联网 / 在沙箱外运行”时，点允许（可以选“本次会话都允许”）。
+2. **一次设好，以后不再问**：用记事本打开 `C:\Users\你的用户名\.codex\config.toml`（没有就新建），加上下面两行，保存后重开 Codex：
+
+   ```toml
+   [sandbox_workspace_write]
+   network_access = true
+   ```
+
+   如果你是直接在 CutPost 文件夹里打开 Codex，并且在 Codex 问“是否信任这个文件夹”时选了信任，仓库自带的 `.codex/config.toml` 已经写好这两行，不用自己改。
+
+设好后让 Codex 跑一次 `cutpost doctor`，看到「百炼上传授权通过」就说明通了。
 
 ## 六、常见问题
 
@@ -120,7 +138,8 @@
 | `阿里云百炼报错 HTTP 401` | Key 不对或已删除，重新复制一遍 |
 | `阿里云百炼报错 HTTP 403` | 账号还没开通百炼，或子账号没有权限；到百炼控制台开通 |
 | `阿里云百炼报错 HTTP 429` / 额度用完 | 免费额度用完或请求太频繁；到阿里云账户充值 |
-| `连不上阿里云百炼` | 检查网络；海外账号在 `.env` 加 `CUTPOST_DASHSCOPE_BASE_URL=https://dashscope-intl.aliyuncs.com/api/v1` |
+| `【网络被拦住了】` / `DNS 解析失败` / `getaddrinfo failed` / `WinError 10013` | 多半是 Codex 等 AI 工具的沙箱不让联网，见上面“Codex 用户必看”。自己在 PowerShell 里跑 `.\cutpost.bat doctor` 也失败的话，才是这台电脑的网络 / 代理问题。**不要改装本机转写。** |
+| `连不上阿里云百炼` | 在 PowerShell 跑 `.\cutpost.bat doctor` 检查网络；返回 HTTP 401 时核对 Key 和百炼接入地域（国内站 / 国际站）是否匹配。 |
 | `大模型接口报错 HTTP 401 / 402` | Key 不对 / 账户没余额 |
 | `找不到 ffmpeg` | 运行 `winget install Gyan.FFmpeg`，装完**重开**窗口 |
 | 本机转写模型下载失败 | 只有用本机转写才会下模型：`.env` 加一行 `HF_ENDPOINT=https://hf-mirror.com`；或者改用百炼 API |

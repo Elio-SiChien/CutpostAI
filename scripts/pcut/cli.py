@@ -1,6 +1,6 @@
 """剪辑引擎（来自 podcastcut-skills-oss 的 pcut v0.2，MIT）。用户用 `cutpost` 命令调用，见仓库 README。
 
-  cutpost doctor                        检查 ffmpeg / Key（默认只要一个阿里云百炼 Key）
+  cutpost doctor [--offline]            检查 ffmpeg / Key，并联网验证百炼（不上传录音）
   cutpost set-key <百炼Key>             把 Key 存进 ~/.cutpost/.env
   cutpost cut-new <录音> <本期文件夹>   ① 每期先问：片头、目标时长、剪辑原则、主持人、嘉宾
   cutpost transcribe <本期文件夹>       ② 核实时长 + 词级转写 + 区分说话人（默认阿里云百炼 API）
@@ -376,7 +376,11 @@ def cmd_run(a) -> None:
     ep = Path(a.episode)
     if not (ep / "work" / "sentences.json").exists():     # 开工前先确认 Key 填了，别等问完问题才报错
         from . import transcribe
-        transcribe.backend()
+        if transcribe.backend() == "dashscope":     # 先连一下百炼（不上传录音）：沙箱不让联网的话，在问问题之前就说清楚
+            try:
+                transcribe._ds_upload_policy(config.dashscope_key(), config.DASHSCOPE_ASR_MODEL, timeout=15, attempts=1)
+            except RuntimeError as e:
+                raise SystemExit(str(e)) from None
     if not config.llm()[0]:
         raise SystemExit("没有大模型 Key：.env 里填 DASHSCOPE_API_KEY（阿里云百炼，转写和大模型共用）；"
                          "或单独填 CUTPOST_LLM_API_KEY（如 DeepSeek）。")
@@ -412,7 +416,7 @@ def cmd_set_key(a) -> None:
 
 def cmd_doctor(a) -> None:
     from .doctor import main
-    sys.exit(main())
+    sys.exit(main(online=not a.offline))
 
 
 def main(argv=None) -> None:
@@ -430,7 +434,9 @@ def main(argv=None) -> None:
     for name in ("transcribe", "propose", "review", "assemble", "verify", "article", "status"):
         s = sub.add_parser(name); s.add_argument("episode")
         s.add_argument("--yes", action="store_true"); s.add_argument("--no-browser", action="store_true")
-    sub.add_parser("doctor")
+    doctor = sub.add_parser("doctor")
+    doctor.add_argument("--online", action="store_true", help="（默认就会联网验证，保留这个写法兼容旧说明）")
+    doctor.add_argument("--offline", action="store_true", help="只查本机配置，不联网")
     s = sub.add_parser("set-key"); s.add_argument("key")
     a = p.parse_args(argv)
     for f in ("episode", "audio", "intro", "glossary", "intro_dir"):    # child scripts run in other folders
